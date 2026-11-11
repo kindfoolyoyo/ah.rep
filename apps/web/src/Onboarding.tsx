@@ -3,8 +3,7 @@ import type { FormEvent } from 'react'
 import { goals, preferences, togglePreference } from './demo'
 import type { Route } from './demo'
 import { Button, Logo } from './ui'
-
-export type DemoProfile = { name: string; subject: string; format: string; duration: number | null; student: string; level: string; week: string[]; goal: string; preferences: string[] }
+import type { DemoProfile } from './store'
 
 const titles: Record<string, [string, string, string]> = {
   '/role': ['Как вы будете использовать REP?', 'Выберите роль — интерфейс и сценарии будут разными.', '1/1'],
