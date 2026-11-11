@@ -4,6 +4,24 @@ import { ACCEPT, fileProblem, formatSize, statusLabels } from './logic'
 import { ApiError } from './types'
 import type { FieldError, HomeworkStatus, StoredFile } from './types'
 
+const icons = {
+  plus: 'M12 5v14M5 12h14',
+  back: 'M15 6l-6 6 6 6',
+  send: 'M5 12h13M13 6l6 6-6 6',
+  file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
+  upload: 'M12 16V4M7 9l5-5 5 5M5 20h14',
+  download: 'M12 4v12M7 11l5 5 5-5M5 20h14',
+}
+
+/** Линейные иконки в стиле панели доски. */
+export function Icon({ name }: { name: keyof typeof icons }) {
+  return <svg className="hw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[name]} /></svg>
+}
+
+export function BackButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return <button className="hw-back" onClick={onClick} aria-label={label} title={label}><Icon name="back" /></button>
+}
+
 export function StatusBadge({ status }: { status: HomeworkStatus }) {
   return <span className={`hw-status hw-status--${status}`}>{statusLabels[status]}</span>
 }
@@ -11,7 +29,7 @@ export function StatusBadge({ status }: { status: HomeworkStatus }) {
 export function FileLinks({ files }: { files: StoredFile[] }) {
   if (files.length === 0) return null
   return <ul className="hw-files">{files.map(file => <li key={file.id}>
-    <a href={api.downloadUrl(file)} download={file.name}>{file.name}</a><span className="muted"> · {formatSize(file.sizeBytes)}</span>
+    <a href={api.downloadUrl(file)} download={file.name}><Icon name="download" />{file.name}</a><span className="muted">{formatSize(file.sizeBytes)}</span>
   </li>)}</ul>
 }
 
@@ -30,10 +48,11 @@ export function FilePicker({ files, onChange, label = 'Файлы', max = 10 }: 
     <span>{label}</span>
     <label className="hw-dropzone">
       <input ref={input} type="file" multiple accept={ACCEPT} onChange={event => add(event.target.files)} />
-      <span>Выберите файлы</span><span className="muted">PDF, Word, PowerPoint, JPG, PNG · до 20 МБ</span>
+      <span className="hw-dropzone-icon"><Icon name="upload" /></span>
+      <span><strong>Выберите файлы</strong><span className="muted">PDF, Word, PowerPoint, JPG, PNG · до 20 МБ</span></span>
     </label>
     {files.length > 0 && <ul className="hw-files">{files.map((file, i) => <li key={`${file.name}-${i}`}>
-      {file.name}<span className="muted"> · {formatSize(file.size)}</span>
+      <Icon name="file" />{file.name}<span className="muted">{formatSize(file.size)}</span>
       <button type="button" className="hw-remove" aria-label={`Убрать ${file.name}`} onClick={() => onChange(files.filter((_, j) => j !== i))}>×</button>
     </li>)}</ul>}
     {problem && <p className="form-error" role="alert">{problem}</p>}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkUpload, homeworkStatus, nextAttemptNumber, parseFeedback, parseHomework, parseMaterial, parseSubmission, safeFileName } from './homework.rules.ts'
+import { checkUpload, homeworkStatus, nextAttemptNumber, parseFeedback, parseHomework, parseMaterial, parseSubmission, safeFileName } from '../src/homework/homework.rules.ts'
 
 const now = new Date('2026-11-11T12:00:00Z')
 const bytes = (...values: number[]) => new Uint8Array([...values, 0, 0, 0, 0])

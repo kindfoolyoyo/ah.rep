@@ -8,6 +8,13 @@ import { checkUpload } from './homework.rules'
 /** Квоты пилота (§7): репетитор — 1 ГБ, ученик — 200 МБ, чтобы попытки не съели место. */
 const QUOTA_BYTES = { TUTOR: 1024 * 1024 * 1024, STUDENT: 200 * 1024 * 1024 } as const
 
+/** multer (busboy) отдаёт UTF-8 имя, прочитанное как latin1. Перекодируем, только если результат корректен. */
+function decodeName(name: string): string {
+  if (!/[\u0080-\u00ff]/.test(name) || /[^\u0000-\u00ff]/.test(name)) return name
+  const decoded = Buffer.from(name, 'latin1').toString('utf8')
+  return decoded.includes('\ufffd') ? name : decoded
+}
+
 export type UploadedBlob = { originalname: string; size: number; buffer: Buffer }
 
 @Injectable()
@@ -16,8 +23,7 @@ export class FilesService {
 
   async upload(user: AuthUser, blob: UploadedBlob | undefined) {
     if (!blob) throw new BadRequestException({ errors: [{ field: 'file', message: 'Выберите файл.' }] })
-    // multer присылает имя в latin1 — возвращаем кириллицу
-    const originalName = Buffer.from(blob.originalname, 'latin1').toString('utf8')
+    const originalName = decodeName(blob.originalname)
     const check = checkUpload({ originalName, sizeBytes: blob.size, head: blob.buffer.subarray(0, 8) })
     if (!check.ok) throw new BadRequestException({ errors: [{ field: 'file', message: check.message }] })
 

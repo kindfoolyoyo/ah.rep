@@ -45,9 +45,9 @@
 2. `AppModule` импортирует `HomeworkModule`, в `main.ts` задан `app.setGlobalPrefix('api')`.
 3. Guard модуля Auth кладёт в `request.user` объект `{ id, role: 'TUTOR' | 'STUDENT' }` (см. `current-user.ts`). Пока его нет, все запросы получают 401.
 4. В `schema.prisma` есть `generator` и `datasource`, а `prisma.config.ts` указывает на папку `prisma/` (схема из нескольких файлов).
-5. Зависимости: `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `@prisma/client`, `prisma`. Переменная `FILES_DIR` задаёт папку для файлов (по умолчанию `var/files`, её нужно добавить в `.gitignore`).
+5. Зависимости: `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `@prisma/client`, `prisma`, в dev — `@types/express`, `@types/multer`. Переменная `FILES_DIR` задаёт папку для файлов (по умолчанию `var/files`, её нужно добавить в `.gitignore`).
 
-Тесты правил: `node --experimental-strip-types --test src/homework/homework.rules.test.ts` (когда появится `apps/api/package.json`).
+Тесты правил: `node --experimental-strip-types --test test/homework.rules.test.ts` (когда появится `apps/api/package.json`). Тест лежит в `test/`, а не в `src/`, чтобы `nest build` его не собирал.
 
 ## Что дальше
 - Уведомления ученику о новом ДЗ и репетитору о сдаче (места помечены `TODO(Notifications)`).

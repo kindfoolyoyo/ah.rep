@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Button } from '../ui'
 import { api } from './api'
 import { formatDate, groupBySubject, requestId } from './logic'
-import { FileLinks, FilePicker, LoadState, StatusBadge, errorText, uploadAll, useLoad, useUnsavedWarning } from './parts'
+import { BackButton, FileLinks, FilePicker, Icon, LoadState, StatusBadge, errorText, uploadAll, useLoad, useUnsavedWarning } from './parts'
 import { AttemptView } from './TutorHomework'
 import type { StudentHomeworkDetail } from './types'
 
@@ -32,7 +32,7 @@ export function StudentHomework({ notify }: { notify: (text: string) => void }) 
 function StudentHomeworkView({ id, back, notify }: { id: string; back: () => void; notify: (text: string) => void }) {
   const { data: hw, error, reload } = useLoad(() => api.studentHomeworkDetail(id), [id])
   return <section className="hw-page">
-    <button className="hw-link hw-back" onClick={back}>← Все задания</button>
+    <BackButton onClick={back} label="Все задания" />
     {!hw ? <LoadState error={error} reload={reload} /> : <>
       <div className="hw-heading"><h1>{hw.title}</h1><StatusBadge status={hw.status} /></div>
       <p className="muted hw-lead">{hw.subject} · {hw.tutor.name}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`}</p>
@@ -73,6 +73,6 @@ function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => v
     <label className="field">Ответ текстом (необязательно)<textarea rows={4} maxLength={10000} value={body} onChange={event => setBody(event.target.value)} placeholder="Можно написать ответ здесь или приложить файл" /></label>
     <FilePicker files={files} onChange={setFiles} label="Файлы с решением" />
     {problem && <p className="form-error" role="alert">{problem}</p>}
-    <Button type="submit" disabled={busy}>{busy ? 'Отправляем…' : 'Отправить ответ'}</Button>
+    <Button type="submit" disabled={busy}><Icon name="send" />{busy ? 'Отправляем…' : 'Отправить ответ'}</Button>
   </form>
 }

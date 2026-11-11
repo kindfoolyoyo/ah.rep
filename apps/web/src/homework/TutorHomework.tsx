@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Button, Dialog } from '../ui'
 import { api } from './api'
 import { formatDate, localInputToIso, requestId } from './logic'
-import { FileLinks, FilePicker, LoadState, StatusBadge, errorText, fieldErrors, uploadAll, useLoad } from './parts'
+import { BackButton, FileLinks, FilePicker, Icon, LoadState, StatusBadge, errorText, fieldErrors, uploadAll, useLoad } from './parts'
 import type { Attempt, Material, TutorHomeworkDetail } from './types'
 
 // ───────────── «Материалы к ДЗ» ─────────────
@@ -17,7 +17,7 @@ export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
     catch (failure) { notify(errorText(failure)) }
   }
   return <section className="hw-page">
-    <div className="hw-heading"><h1>Материалы к ДЗ</h1><Button onClick={() => setAdding(true)}>+ Материал</Button></div>
+    <div className="hw-heading"><h1>Материалы к ДЗ</h1><Button onClick={() => setAdding(true)}><Icon name="plus" />Материал</Button></div>
     <p className="muted hw-lead">Загрузите презентации, PDF или Word-файлы один раз, а потом отправляйте их ученикам в домашних заданиях.</p>
     {!materials ? <LoadState error={error} reload={reload} />
       : materials.length === 0 ? <div className="card hw-empty"><p>Библиотека пока пустая.</p><Button onClick={() => setAdding(true)}>Загрузить первый материал</Button></div>
@@ -26,7 +26,7 @@ export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
         <h3>{material.title}</h3>
         {material.body && <p className="hw-body hw-clamp">{material.body}</p>}
         <FileLinks files={material.files} />
-        <div className="hw-actions"><Button onClick={() => setSending(material)}>Отправить ученикам</Button><Button variant="text" onClick={() => archive(material)}>Убрать</Button></div>
+        <div className="hw-actions"><Button onClick={() => setSending(material)}><Icon name="send" />Отправить</Button><Button variant="secondary" onClick={() => archive(material)}>Убрать</Button></div>
       </article>)}</div>}
     {adding && <NewMaterialDialog onClose={() => setAdding(false)} onCreated={material => { setAdding(false); reload(); notify(`Материал «${material.title}» добавлен.`) }} />}
     {sending && <NewHomeworkDialog preselected={sending} onClose={() => setSending(null)} onCreated={hw => { setSending(null); notify(`ДЗ «${hw.title}» отправлено: ${hw.recipients.map(r => r.student.name).join(', ')}.`) }} />}
@@ -112,7 +112,7 @@ export function NewHomeworkDialog({ preselected, onClose, onCreated }: { presele
       </fieldset>
 
       {problem && !Object.keys(errors).length && <p className="form-error" role="alert">{problem}</p>}
-      <Button type="submit" disabled={busy || studentIds.length === 0}>{busy ? 'Отправляем…' : studentIds.length ? `Отправить (${studentIds.length})` : 'Выберите учеников'}</Button>
+      <Button type="submit" disabled={busy || studentIds.length === 0}><Icon name="send" />{busy ? 'Отправляем…' : studentIds.length ? `Отправить (${studentIds.length})` : 'Выберите учеников'}</Button>
     </form>
   </Dialog>
 }
@@ -125,7 +125,7 @@ export function TutorHomework({ notify }: { notify: (text: string) => void }) {
   const [openId, setOpenId] = useState<string | null>(null)
   if (openId) return <TutorHomeworkView id={openId} back={() => { setOpenId(null); list.reload() }} notify={notify} />
   return <section className="hw-page">
-    <div className="hw-heading"><h1>Задания</h1><Button onClick={() => setCreating(true)}>+ Новое ДЗ</Button></div>
+    <div className="hw-heading"><h1>Задания</h1><Button onClick={() => setCreating(true)}><Icon name="plus" />Новое ДЗ</Button></div>
     {!list.data ? <LoadState error={list.error} reload={list.reload} />
       : list.data.length === 0 ? <div className="card hw-empty"><p>Вы ещё не выдавали ДЗ.</p><Button onClick={() => setCreating(true)}>Создать первое ДЗ</Button></div>
       : <div className="hw-list">{list.data.map(hw => <button className="card hw-row" key={hw.id} onClick={() => setOpenId(hw.id)}>
@@ -143,7 +143,7 @@ export function TutorHomework({ notify }: { notify: (text: string) => void }) {
 function TutorHomeworkView({ id, back, notify }: { id: string; back: () => void; notify: (text: string) => void }) {
   const { data: hw, error, reload } = useLoad(() => api.tutorHomeworkDetail(id), [id])
   return <section className="hw-page">
-    <button className="hw-link hw-back" onClick={back}>← Все задания</button>
+    <BackButton onClick={back} label="Все задания" />
     {!hw ? <LoadState error={error} reload={reload} /> : <>
       <h1>{hw.title}</h1>
       <p className="muted hw-lead">{hw.subject} · выдано {formatDate(hw.createdAt, false)}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`}</p>
