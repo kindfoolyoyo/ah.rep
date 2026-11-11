@@ -2,11 +2,23 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkAnswer, readRoute, routes, togglePreference } from './demo.ts'
 import { initialData, loadData, reducer, saveData, STORAGE_KEY, validData } from './store.ts'
+import { boardURL, isSnapshot } from './board-api.ts'
 
 function memoryStorage(initial: string | null = null) {
   const values = new Map<string, string>(initial === null ? [] : [[STORAGE_KEY, initial]])
   return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } }
 }
+
+test('board links encode room and token; malformed snapshots are rejected', () => {
+  const url = new URL(boardURL('lesson/with spaces', 'signed+token&value'), 'http://localhost')
+  assert.equal(url.searchParams.get('board'), 'lesson/with spaces')
+  assert.equal(url.searchParams.get('token'), 'signed+token&value')
+  const snapshot = { id: 'a'.repeat(32), boardId: 'lesson-anna', createdAt: '2026-11-11T12:00:00Z' }
+  assert.equal(isSnapshot(snapshot), true)
+  assert.equal(isSnapshot({ ...snapshot, id: '../secret' }), false)
+  assert.equal(isSnapshot({ ...snapshot, createdAt: 'yesterday' }), false)
+  assert.equal(isSnapshot(null), false)
+})
 
 test('all reference screens have stable URLs; unknown routes return to the landing', () => {
   for (const route of routes) assert.equal(readRoute(`#${route}`), route)

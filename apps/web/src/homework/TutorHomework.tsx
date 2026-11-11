@@ -148,7 +148,7 @@ function TutorHomeworkView({ id, back, notify }: { id: string; back: () => void;
       <h1>{hw.title}</h1>
       <p className="muted hw-lead">{hw.subject} · выдано {formatDate(hw.createdAt, false)}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`}</p>
       {hw.instructions && <p className="hw-body card hw-block">{hw.instructions}</p>}
-      {hw.materials.length > 0 && <div className="hw-block"><h2>Материалы</h2>{hw.materials.map(m => <div key={m.id} className="hw-material"><strong>{m.title}</strong><FileLinks files={m.files} /></div>)}</div>}
+      {hw.materials.length > 0 && <div className="hw-block"><h2>Материалы</h2>{hw.materials.map(m => <div key={m.id} className="hw-material"><strong>{m.title}</strong>{m.body && <p className="hw-body muted">{m.body}</p>}<FileLinks files={m.files} /></div>)}</div>}
       <h2 className="hw-section-title">Ученики</h2>
       {hw.recipients.map(r => <article className="card hw-recipient" key={r.id}>
         <div className="hw-recipient-head"><h3>{r.student.name}</h3><StatusBadge status={r.status} /></div>

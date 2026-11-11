@@ -3,8 +3,52 @@ import assert from 'node:assert/strict'
 import { createDemoApi } from './demoApi.ts'
 import { fileProblem, groupBySubject, localInputToIso } from './logic.ts'
 import type { ApiError, StudentHomeworkItem } from './types.ts'
+import { persistentDemoApi } from './storage.ts'
+import type { HomeworkStorage } from './storage.ts'
+import { initialData, reducer } from '../store.ts'
 
 const now = new Date('2026-11-11T12:00:00Z')
+
+test('homework, file bytes and feedback survive reopening; recipients follow the shared student list', async () => {
+  let state: unknown
+  const storage: HomeworkStorage = { read: async () => structuredClone(state), write: async value => { state = structuredClone(value) } }
+  let shared = initialData()
+  shared = reducer(shared, {type:'student.add',student:{id:'new',name:'Ольга',subject:'Физика',level:''}})
+  const make = () => persistentDemoApi(() => shared, storage)
+  let api = make()
+  assert.deepEqual((await api.students()).map(s=>s.name), ['Анна','Максим','Ольга'])
+  const [material] = await api.materials()
+  const created = await api.createHomework({title:'Сохраняемое ДЗ',subject:'Английский',instructions:'Ответьте текстом',dueAt:null,materialIds:[material.id],studentIds:['student-anna','student-new'],clientRequestId:'persistent-homework'})
+  api = make()
+  const mine = (await api.studentHomework()).find(h=>h.title==='Сохраняемое ДЗ')!
+  const uploaded = await api.upload(new File(['answer bytes'],'answer.docx',{type:'application/octet-stream'}))
+  const attempt = await api.submit(mine.id,{body:'Готово',fileIds:[uploaded.id],clientRequestId:'persistent-answer'})
+  api = make()
+  await api.review(attempt.id,{feedback:'Верно',grade:'5'})
+  api = make()
+  const detail = await api.studentHomeworkDetail(mine.id)
+  assert.equal(detail.status,'reviewed')
+  assert.equal(detail.attempts[0].feedback,'Верно')
+  const {files} = state as ReturnType<ReturnType<typeof createDemoApi>['snapshot']>
+  assert.equal(await files.get(uploaded.id)!.blob.text(),'answer bytes')
+  assert.equal((await api.tutorHomeworkDetail(created.id)).recipients[1].student.name,'Ольга')
+})
+
+test('failed homework storage does not report success or overwrite corrupt data', async () => {
+  let state: unknown
+  let failWrite = false
+  const storage: HomeworkStorage = {read:async()=>structuredClone(state),write:async value=>{ if(failWrite) throw new Error('quota'); state=structuredClone(value) }}
+  const api = persistentDemoApi(undefined,storage)
+  const before = await api.materials()
+  failWrite=true
+  await assert.rejects(api.createMaterial({title:'Unsaved',subject:'Test',body:'Body',fileIds:[]}), /Не удалось сохранить/)
+  assert.deepEqual(await api.materials(),before)
+  state={version:999}
+  failWrite=false
+  const broken = persistentDemoApi(undefined,storage)
+  await assert.rejects(broken.materials(),/Исходные данные не изменены/)
+  assert.deepEqual(state,{version:999})
+})
 
 test('student homework is grouped by subject, then tutor; overdue and pending go first', () => {
   const item = (id: string, subject: string, tutor: string, status: StudentHomeworkItem['status'], dueAt: string | null): StudentHomeworkItem =>

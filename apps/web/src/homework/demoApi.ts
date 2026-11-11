@@ -2,15 +2,23 @@
 // Репетитор в демо — Мария Иванова, ученик — Анна. Задание, отправленное Анне, сразу видно в её кабинете.
 import { ApiError } from './types.ts'
 import type { Attempt, HomeworkApi, HomeworkStatus, Material, StoredFile, TutorHomeworkDetail } from './types.ts'
+import type { AppData } from '../store.ts'
 
 type User = { id: string; name: string }
 type HomeworkRow = { id: string; tutorId: string; title: string; subject: string; instructions: string; dueAt: string | null; createdAt: string; materialIds: string[]; clientRequestId: string | null }
 type RecipientRow = { id: string; homeworkId: string; studentId: string; attempts: (Attempt & { clientRequestId: string })[] }
+type MaterialRow = Material & { ownerId: string; archived: boolean }
+export type DemoState = {
+  version: 1; counter: number; users: Record<string, User>; activeStudents: Record<string, string[]>
+  files: Map<string, { meta: StoredFile; blob: Blob }>; materials: Map<string, MaterialRow>
+  homework: Map<string, HomeworkRow>; recipients: Map<string, RecipientRow>
+}
+export type DemoApi = HomeworkApi & { snapshot(): DemoState }
 
 const TUTOR = 'tutor-maria'
 const STUDENT = 'student-anna'
 
-export function createDemoApi(now: () => Date = () => new Date()): HomeworkApi {
+export function createDemoApi(now: () => Date = () => new Date(), saved?: DemoState, context?: () => AppData): DemoApi {
   let counter = 0
   const newId = (prefix: string) => `${prefix}-${++counter}`
   const users: Record<string, User> = {
@@ -23,13 +31,27 @@ export function createDemoApi(now: () => Date = () => new Date()): HomeworkApi {
   const activeStudents: Record<string, string[]> = { [TUTOR]: [STUDENT, 'student-maxim', 'student-liza'], 'tutor-oleg': [STUDENT] }
   const files = new Map<string, { meta: StoredFile; blob: Blob }>()
   const urls = new Map<string, string>()
-  const materials = new Map<string, Material & { ownerId: string; archived: boolean }>()
+  const materials = new Map<string, MaterialRow>()
   const homework = new Map<string, HomeworkRow>()
   const recipients = new Map<string, RecipientRow>()
 
   const days = (n: number) => new Date(now().getTime() + n * 86_400_000).toISOString()
   const clone = <T>(value: T): T => structuredClone(value)
-  const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+  const tick = async () => {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    if (!context) return
+    const data = context()
+    users[TUTOR].name = data.profile.name || 'Мария'
+    activeStudents[TUTOR] = data.students.map(student => {
+      const id = `student-${student.id}`
+      users[id] = { id, name: student.name }
+      return id
+    })
+    for (const material of data.materials) {
+      const id = `rep-material-${material.id}`
+      if (!materials.has(id)) materials.set(id, { id, title: material.title, subject: data.profile.subject || 'Английский', body: material.body, locked: false, createdAt: now().toISOString(), files: [], ownerId:TUTOR, archived:false })
+    }
+  }
   const fail = (status: number, message: string, field?: string): never => { throw new ApiError(status, message, field ? [{ field, message }] : []) }
 
   function addFile(name: string, mediaType: string, content: string): StoredFile {
@@ -87,7 +109,20 @@ export function createDemoApi(now: () => Date = () => new Date()): HomeworkApi {
   Object.assign(reviewed, { feedback: 'Хорошая работа! Обратите внимание: с yesterday Present Perfect не используется — см. предложение 4.', grade: '5', reviewedAt: days(-5.5) })
   addHomework('tutor-oleg', { title: 'Квадратные уравнения', subject: 'Математика', instructions: 'Решите № 412–418 из учебника, фото решений приложите сюда.', dueAt: days(-1), materialIds: [] }, [STUDENT], null, days(-4))
 
+  if (saved) {
+    counter = saved.counter
+    for (const key of Object.keys(users)) delete users[key]
+    Object.assign(users, clone(saved.users))
+    for (const key of Object.keys(activeStudents)) delete activeStudents[key]
+    Object.assign(activeStudents, clone(saved.activeStudents))
+    for (const [target, source] of [[files, saved.files], [materials, saved.materials], [homework, saved.homework], [recipients, saved.recipients]] as const) {
+      target.clear()
+      for (const [id, value] of source) (target as Map<string, unknown>).set(id, clone(value))
+    }
+  }
+
   return {
+    snapshot: () => clone({ version:1, counter, users, activeStudents, files, materials, homework, recipients }),
     async materials() {
       await tick()
       return clone([...materials.values()].filter(m => m.ownerId === TUTOR && !m.archived).reverse().map(publicMaterial))
