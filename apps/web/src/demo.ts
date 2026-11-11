@@ -2,8 +2,8 @@ export type Role = 'tutor' | 'student'
 
 export const routes = [
   '/', '/role', '/tutor/about', '/tutor/schedule', '/tutor/student',
-  '/tutor/home', '/student/invite', '/student/goal', '/student/preferences',
-  '/student/home', '/student/homework',
+  '/tutor/home', '/tutor/materials', '/tutor/homework', '/student/invite', '/student/goal', '/student/preferences',
+  '/student/home', '/student/homework', '/student/practice',
 ] as const
 export type Route = typeof routes[number]
 

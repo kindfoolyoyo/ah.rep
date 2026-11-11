@@ -15,6 +15,7 @@ export function Progress({ value = 65, label = 'Прогресс обучени�
 
 export function Dialog({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // В StrictMode эффект выполняется дважды: событие close от первой очистки приходит, когда окно уже снова открыто — его игнорируем.
   useEffect(() => {
     const dialog = ref.current!
     const previous = document.body.style.overflow
@@ -22,7 +23,7 @@ export function Dialog({ title, onClose, children, className = '' }: { title: st
     document.body.style.overflow = 'hidden'
     return () => { dialog.close(); document.body.style.overflow = previous }
   }, [])
-  return <dialog ref={ref} className={`dialog ${className}`} aria-label={title} onClose={onClose} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+  return <dialog ref={ref} className={`dialog ${className}`} aria-label={title} onClose={() => { if (!ref.current?.open) onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="dialog-content">
       <div className="dialog-heading"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Закрыть">×</button></div>
       {children}

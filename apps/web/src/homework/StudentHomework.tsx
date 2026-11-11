@@ -1,0 +1,78 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Button } from '../ui'
+import { api } from './api'
+import { formatDate, groupBySubject, requestId } from './logic'
+import { FileLinks, FilePicker, LoadState, StatusBadge, errorText, uploadAll, useLoad, useUnsavedWarning } from './parts'
+import { AttemptView } from './TutorHomework'
+import type { StudentHomeworkDetail } from './types'
+
+/** Раздел «ДЗ» ученика: предмет → репетитор → задания. */
+export function StudentHomework({ notify }: { notify: (text: string) => void }) {
+  const list = useLoad(() => api.studentHomework())
+  const [openId, setOpenId] = useState<string | null>(null)
+  if (openId) return <StudentHomeworkView id={openId} back={() => { setOpenId(null); list.reload() }} notify={notify} />
+  return <section className="hw-page">
+    <h1>Домашние задания</h1>
+    {!list.data ? <LoadState error={list.error} reload={list.reload} />
+      : list.data.length === 0 ? <div className="card hw-empty"><p>Заданий пока нет. Когда репетитор отправит ДЗ, оно появится здесь.</p></div>
+      : groupBySubject(list.data).map(group => <div className="hw-subject" key={group.subject}>
+        <h2>{group.subject}</h2>
+        {group.tutors.map(({ tutor, items }) => <div key={tutor.id} className="hw-tutor-group">
+          <p className="hw-meta">Репетитор: {tutor.name}</p>
+          <div className="hw-list">{items.map(item => <button className="card hw-row" key={item.id} onClick={() => setOpenId(item.id)}>
+            <div><h3>{item.title}</h3><p className="muted">{item.dueAt ? `Сдать до ${formatDate(item.dueAt)}` : `Выдано ${formatDate(item.assignedAt, false)}`}{item.attempts > 0 && ` · попыток: ${item.attempts}`}</p></div>
+            <StatusBadge status={item.status} />
+          </button>)}</div>
+        </div>)}
+      </div>)}
+  </section>
+}
+
+function StudentHomeworkView({ id, back, notify }: { id: string; back: () => void; notify: (text: string) => void }) {
+  const { data: hw, error, reload } = useLoad(() => api.studentHomeworkDetail(id), [id])
+  return <section className="hw-page">
+    <button className="hw-link hw-back" onClick={back}>← Все задания</button>
+    {!hw ? <LoadState error={error} reload={reload} /> : <>
+      <div className="hw-heading"><h1>{hw.title}</h1><StatusBadge status={hw.status} /></div>
+      <p className="muted hw-lead">{hw.subject} · {hw.tutor.name}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`}</p>
+      {hw.instructions && <p className="hw-body card hw-block">{hw.instructions}</p>}
+      {hw.materials.length > 0 && <div className="hw-block"><h2>Материалы</h2>{hw.materials.map(m => <div key={m.id} className="hw-material">
+        <strong>{m.title}</strong>{m.body && <p className="hw-body muted">{m.body}</p>}<FileLinks files={m.files} />
+      </div>)}</div>}
+      <SubmitForm hw={hw} onSent={() => { reload(); notify('Ответ отправлен репетитору.') }} />
+      {hw.attempts.length > 0 && <div className="hw-block"><h2>Мои ответы</h2>{hw.attempts.map(a => <div className="card hw-recipient" key={a.id}><AttemptView attempt={a} /></div>)}</div>}
+    </>}
+  </section>
+}
+
+function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => void }) {
+  const [body, setBody] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [clientRequestId, setClientRequestId] = useState(requestId)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const dirty = body.trim() !== '' || files.length > 0
+  useUnsavedWarning(dirty)
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!dirty) { setProblem('Напишите ответ или приложите файл.'); return }
+    setBusy(true); setProblem('')
+    try {
+      const fileIds = await uploadAll(files)
+      // при обрыве связи повтор уйдёт с тем же clientRequestId и не создаст вторую попытку
+      await api.submit(hw.id, { body, fileIds, clientRequestId })
+      setBody(''); setFiles([]); setClientRequestId(requestId())
+      onSent()
+    } catch (failure) { setProblem(errorText(failure)) } finally { setBusy(false) }
+  }
+  const again = hw.attempts.length > 0
+  return <form className="card hw-submit" onSubmit={submit}>
+    <h2>{again ? 'Отправить новую попытку' : 'Сдать задание'}</h2>
+    {hw.status === 'submitted' && <p className="muted">Предыдущий ответ ещё на проверке. Новая попытка его не заменит — репетитор увидит обе.</p>}
+    <label className="field">Ответ текстом (необязательно)<textarea rows={4} maxLength={10000} value={body} onChange={event => setBody(event.target.value)} placeholder="Можно написать ответ здесь или приложить файл" /></label>
+    <FilePicker files={files} onChange={setFiles} label="Файлы с решением" />
+    {problem && <p className="form-error" role="alert">{problem}</p>}
+    <Button type="submit" disabled={busy}>{busy ? 'Отправляем…' : 'Отправить ответ'}</Button>
+  </form>
+}

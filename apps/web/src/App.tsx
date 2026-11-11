@@ -6,6 +6,8 @@ import Workspace from './Workspace'
 import { readRoute } from './demo'
 import type { Route } from './demo'
 
+const workspaceRoutes: Route[] = ['/tutor/home', '/tutor/materials', '/tutor/homework', '/student/home', '/student/homework', '/student/practice']
+
 export default function App() {
   const [route, setRoute] = useState(() => readRoute(window.location.hash))
   // shortcut: demo data lives in memory; replace with API queries when the backend is ready.
@@ -18,6 +20,6 @@ export default function App() {
     return () => window.removeEventListener('hashchange', change)
   }, [])
   if (route === '/') return <Landing go={go} />
-  if (route.endsWith('/home') || route === '/student/homework') return <Workspace route={route} go={go} profile={profile} update={update} />
+  if (workspaceRoutes.includes(route)) return <Workspace route={route} go={go} profile={profile} update={update} />
   return <Onboarding key={route} route={route} go={go} profile={profile} update={update} />
 }
