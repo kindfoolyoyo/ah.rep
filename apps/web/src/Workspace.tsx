@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Dispatch, FormEvent } from 'react'
 import { checkAnswer, exercises } from './demo'
 import type { Role, Route } from './demo'
 import type { Action, AppData, Homework } from './store'
 import { Button, Dialog, Logo, Progress } from './ui'
+import { StudentHomework } from './homework/StudentHomework'
+import { TutorHomework, TutorMaterials } from './homework/TutorHomework'
 
+const pages: Partial<Record<Route, string>> = { '/tutor/homework': 'Задания', '/tutor/materials': 'Материалы', '/student/homework': 'Задания', '/student/practice': 'Задания' }
 const navigation = ['Главная', 'Расписание', 'Ученики', 'Задания', 'Материалы', 'Прогресс']
 function formatDate(date: string): string {
   return new Date(`${date}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
@@ -48,9 +51,16 @@ export default function Workspace({ route, go, data, dispatch }: { route: Route;
   const awaitingReview = data.homework.filter(item => item.done && !item.feedback)
   const changeHomework = (change: Partial<Homework>) => dispatch({ type: 'homework.update', id: homework.id, change })
   const home = role === 'tutor' ? '/tutor/home' : '/student/home'
-  const selected = route === '/student/homework' ? 'Задания' : 'Главная'
+  useEffect(() => { setNotice(''); setPanel(null) }, [route])
+  const selected = pages[route] ?? 'Главная'
   const open = (name: string) => { setFormError(''); setPanel(name); setMobileNav(false) }
-  const navigate = (name: string) => { setMobileNav(false); if (name === 'Главная') go(home); else open(name) }
+  const navigate = (name: string) => {
+    setMobileNav(false)
+    if (name === 'Главная') go(home)
+    else if (name === 'Задания') go(role === 'tutor' ? '/tutor/homework' : '/student/homework')
+    else if (name === 'Материалы' && role === 'tutor') go('/tutor/materials')
+    else open(name)
+  }
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
@@ -70,14 +80,17 @@ export default function Workspace({ route, go, data, dispatch }: { route: Route;
     <header className="workspace-mobile-header"><Logo onClick={() => go('/')} /><button className="icon-button" aria-label="Открыть навигацию кабинета" aria-expanded={mobileNav} onClick={() => setMobileNav(value => !value)}>{mobileNav ? '×' : '☰'}</button></header>
     <aside className={`sidebar${mobileNav ? ' is-open' : ''}`}><Logo onClick={() => go('/')} /><nav aria-label="Кабинет">{navigation.map(item => <button className={selected === item ? 'is-active' : ''} aria-current={selected === item ? 'page' : undefined} key={item} onClick={() => navigate(item)}>{item}</button>)}</nav><div className="sidebar-bottom"><button onClick={() => open('Настройки')}>Настройки</button><button onClick={() => open('Профиль')}>Профиль</button></div></aside>
     <main className="workspace-content">
-      {route === '/student/homework' ? <Exercise go={go} homework={homework} onChange={changeHomework} /> : <>
+      {route === '/student/practice' ? <Exercise go={go} homework={homework} onChange={changeHomework} />
+        : route === '/tutor/materials' ? <TutorMaterials notify={setNotice} />
+        : route === '/tutor/homework' ? <TutorHomework notify={setNotice} />
+        : route === '/student/homework' ? <StudentHomework notify={setNotice} /> : <>
         <h1>{role === 'tutor' ? `Добрый день, ${profile.name || 'Мария'}` : `Привет, ${profile.student || 'Анна'}`}</h1>
         <section className="dashboard-section upcoming-section"><h2>Ближайшее занятие</h2><div className="upcoming-card card">{lesson ? <>{role === 'tutor' ? <div className="tutor-lesson-details"><strong>{lesson.time}</strong><div><h3>{lessonStudent?.name} · {lessonStudent?.subject}</h3><p>{formatDate(lesson.date)} · {lesson.duration} минут · {lesson.format.toLowerCase()}</p></div></div> : <div className="student-lesson-details"><h3>{formatDate(lesson.date)} · {lesson.time}</h3><p>{student.subject} · {profile.name || 'Мария'} Иванова</p></div>}<Button onClick={() => open(role === 'tutor' ? 'Занятие' : 'Материалы')}>{role === 'tutor' ? 'Открыть занятие' : 'Открыть материалы'}</Button></> : <p className="muted">Пока нет назначенных занятий.</p>}</div></section>
         {role === 'tutor' ? <>
-          <section className="dashboard-section review-section"><h2>Нужно проверить</h2><div className="review-grid"><button className="summary-card card" onClick={() => open('Задания')}><h3>ДЗ на проверке: {awaitingReview.length}</h3><p>{awaitingReview.length ? awaitingReview.map(item => students.find(student => student.id === item.studentId)?.name).join(', ') : 'Нет непроверенных работ'}</p></button><button className="summary-card card" onClick={() => open('Расписание')}><h3>Следующее занятие</h3><p>{nextLesson ? `${formatDate(nextLesson.date)} · ${nextLesson.time} · ${nextStudent?.name} · ${nextStudent?.subject}` : 'Других занятий пока нет'}</p></button></div></section>
+          <section className="dashboard-section review-section"><h2>Нужно проверить</h2><div className="review-grid"><button className="summary-card card" onClick={() => go('/tutor/homework')}><h3>ДЗ на проверке: {awaitingReview.length}</h3><p>{awaitingReview.length ? awaitingReview.map(item => students.find(student => student.id === item.studentId)?.name).join(', ') : 'Нет непроверенных работ'}</p></button><button className="summary-card card" onClick={() => open('Расписание')}><h3>Следующее занятие</h3><p>{nextLesson ? `${formatDate(nextLesson.date)} · ${nextLesson.time} · ${nextStudent?.name} · ${nextStudent?.subject}` : 'Других занятий пока нет'}</p></button></div></section>
           <section className="dashboard-section quick-section"><h2>Быстрые действия</h2><div className="quick-actions"><Button variant="secondary" onClick={() => open('Новое занятие')}>+ Занятие</Button><Button variant="secondary" onClick={() => open('Добавить ученика')}>+ Ученик</Button><Button variant="secondary" onClick={() => open('Создать материал')}>Создать материал</Button></div></section>
         </> : <>
-          <section className="dashboard-section homework-section"><h2>Домашнее задание</h2><div className="homework-card card"><h3>{homework.title}</h3><p>{homework.done ? 'Выполнено' : `Сдать до ${formatDate(homework.dueDate)}`}</p><Button onClick={() => go('/student/homework')}>{homework.done ? 'Результат' : homework.exerciseIndex || homework.answer ? 'Продолжить' : 'Начать'}</Button></div></section>
+          <section className="dashboard-section homework-section"><h2>Домашнее задание</h2><div className="homework-card card"><h3>{homework.title}</h3><p>{homework.done ? 'Выполнено' : `Сдать до ${formatDate(homework.dueDate)}`}</p><Button onClick={() => go('/student/practice')}>{homework.done ? 'Результат' : homework.exerciseIndex || homework.answer ? 'Продолжить' : 'Начать'}</Button></div></section>
           <section className="dashboard-section progress-section"><h2>Прогресс</h2><div className="progress-card card"><h3>{student.subject} · {student.level}</h3><Progress value={Math.round(homework.correctCount / 8 * 100)} /></div></section>
         </>}
       </>}
@@ -92,7 +105,7 @@ export default function Workspace({ route, go, data, dispatch }: { route: Route;
         : panel === 'Материалы' ? <div className="materials-list">{materials.map(material => <article key={material.id}><h3>{material.title}</h3><p>{material.body}</p></article>)}{role === 'tutor' && <Button onClick={() => open('Создать материал')}>Создать материал</Button>}</div>
         : panel === 'Расписание' || panel === 'Занятие' ? <>{lessons.map(item => { const pupil = students.find(student => student.id === item.studentId); return <article className="dialog-item" key={item.id}><strong>{formatDate(item.date)} · {item.time}</strong><p>{pupil?.name} · {pupil?.subject} · {item.duration} минут</p></article> })}{!lessons.length && <p className="muted">Пока нет назначенных занятий.</p>}<div className="dialog-actions"><Button onClick={() => open('Материалы')}>Открыть материалы</Button>{role === 'tutor' && <Button variant="secondary" onClick={() => open('Новое занятие')}>Назначить занятие</Button>}</div></>
         : panel === 'Ученики' ? <>{students.map(item => <article className="dialog-item" key={item.id}><strong>{item.name}</strong><p>{item.subject}{item.level && ` · ${item.level}`}</p></article>)}{role === 'tutor' && <Button onClick={() => open('Добавить ученика')}>Добавить ученика</Button>}</>
-        : panel === 'Задания' ? <><article className="dialog-item"><strong>{homework.title}</strong><p>{student.name} · Сдать до {formatDate(homework.dueDate)}</p><p>{homework.done ? `Выполнено · правильных ответов: ${homework.correctCount} из 8` : 'Ещё не завершено'}</p></article>{role === 'student' ? <>{homework.feedback && <article className="dialog-item"><strong>Комментарий преподавателя</strong><p>{homework.feedback}</p></article>}<Button onClick={() => { setPanel(null); go('/student/homework') }}>{homework.done ? 'Посмотреть результат' : 'Продолжить'}</Button></> : <form className="dialog-form" onSubmit={save}><label className="field">Комментарий ученику<textarea name="feedback" defaultValue={homework.feedback} rows={4} placeholder="Напишите обратную связь" maxLength={10000} /></label><Button type="submit">Сохранить комментарий</Button></form>}</>
+        : panel === 'Задания' ? <><article className="dialog-item"><strong>{homework.title}</strong><p>{student.name} · Сдать до {formatDate(homework.dueDate)}</p><p>{homework.done ? `Выполнено · правильных ответов: ${homework.correctCount} из 8` : 'Ещё не завершено'}</p></article>{role === 'student' ? <>{homework.feedback && <article className="dialog-item"><strong>Комментарий преподавателя</strong><p>{homework.feedback}</p></article>}<Button onClick={() => { setPanel(null); go('/student/practice') }}>{homework.done ? 'Посмотреть результат' : 'Продолжить'}</Button></> : <form className="dialog-form" onSubmit={save}><label className="field">Комментарий ученику<textarea name="feedback" defaultValue={homework.feedback} rows={4} placeholder="Напишите обратную связь" maxLength={10000} /></label><Button type="submit">Сохранить комментарий</Button></form>}</>
         : panel === 'Прогресс' ? <><h3>{student.subject} · {student.level}</h3><Progress value={Math.round(homework.correctCount / 8 * 100)} /><p className="muted">Повторить: irregular verbs</p><Button variant="secondary" onClick={() => open('Материалы')}>Открыть материалы</Button></>
         : <><p className="muted">Измените базовые параметры вашего рабочего пространства.</p><div className="dialog-actions"><Button variant="secondary" onClick={() => go('/tutor/schedule')}>Длительность и расписание</Button><Button variant="secondary" onClick={() => go('/role')}>Выбрать роль</Button></div></>}
     </Dialog>}

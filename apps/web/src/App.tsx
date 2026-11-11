@@ -7,6 +7,8 @@ import Workspace from './Workspace'
 import { readRoute } from './demo'
 import type { Route } from './demo'
 
+const workspaceRoutes: Route[] = ['/tutor/home', '/tutor/materials', '/tutor/homework', '/student/home', '/student/homework', '/student/practice']
+
 export default function App() {
   const [route, setRoute] = useState(() => readRoute(window.location.hash))
   const [loaded] = useState(() => loadData())
@@ -24,7 +26,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', change)
   }, [])
   const screen = route === '/' ? <Landing go={go} />
-    : route.endsWith('/home') || route === '/student/homework' ? <Workspace route={route} go={go} data={data} dispatch={dispatch} />
+    : workspaceRoutes.includes(route) ? <Workspace route={route} go={go} data={data} dispatch={dispatch} />
     : <Onboarding key={route} route={route} go={go} profile={data.profile} update={update} />
   return <>{screen}{storageError && <div className="storage-warning" role="alert">{storageError}</div>}</>
 }
