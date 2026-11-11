@@ -1,0 +1,11 @@
+{
+  "name": "ah-rep",
+  "private": true,
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "dev": "pnpm --filter @rep/web dev",
+    "build": "pnpm --filter @rep/web build",
+    "typecheck": "pnpm --filter @rep/web typecheck",
+    "test": "pnpm --filter @rep/web test"
+  }
+}
