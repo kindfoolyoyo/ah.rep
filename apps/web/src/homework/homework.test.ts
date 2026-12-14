@@ -5,15 +5,15 @@ import { fileProblem, groupBySubject, localInputToIso } from './logic.ts'
 import type { ApiError, StudentHomeworkItem } from './types.ts'
 import { persistentDemoApi } from './storage.ts'
 import type { HomeworkStorage } from './storage.ts'
-import { initialData, reducer } from '../store.ts'
+import { initialData } from '../store.ts'
 
 const now = new Date('2026-11-11T12:00:00Z')
 
 test('homework, file bytes and feedback survive reopening; recipients follow the shared student list', async () => {
   let state: unknown
   const storage: HomeworkStorage = { read: async () => structuredClone(state), write: async value => { state = structuredClone(value) } }
-  let shared = initialData()
-  shared = reducer(shared, {type:'student.add',student:{id:'new',name:'Ольга',subject:'Физика',level:''}})
+  const shared = initialData()
+  shared.students.push({id:'new',name:'Ольга',subject:'Физика',level:''})
   const make = () => persistentDemoApi(() => shared, storage)
   let api = make()
   assert.deepEqual((await api.students()).map(s=>s.name), ['Анна','Максим','Ольга'])

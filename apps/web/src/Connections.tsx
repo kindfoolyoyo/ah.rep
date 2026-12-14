@@ -1,0 +1,137 @@
+import { useEffect, useState } from 'react'
+import { Button, Logo } from './ui'
+import './connections.css'
+
+type Person = { id: string; displayName: string }
+type Link = { id: string; expiresAt: string }
+type Dashboard = { me: Person & { role: 'STUDENT' | 'TUTOR' }; people: Person[]; invites: Link[] }
+type Preview = { tutor: Person; expiresAt: string }
+const date = (value: string) => new Date(value).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })
+
+class SignInRequired extends Error {}
+async function api<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch('/api/' + path, body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-REP': '1' }, body: JSON.stringify(body),
+  } : { cache: 'no-store' }).catch(() => { throw new Error('Нет связи с сервером. Проверьте подключение.') })
+  if (response.status === 401) throw new SignInRequired()
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw new Error(data?.message || 'Сервис временно недоступен. Повторите позже.')
+  return data
+}
+
+export default function Connections({ token }: { token: string }) {
+  const [account, setAccount] = useState<Dashboard | null>()
+  const [email, setEmail] = useState('')
+  const [name, setName] = useState('')
+  const [role, setRole] = useState(token ? 'STUDENT' : 'TUTOR')
+  const [sent, setSent] = useState(false)
+  const [code, setCode] = useState('')
+  const [preview, setPreview] = useState<Preview>()
+  const [issued, setIssued] = useState<{ id: string; url: string }>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setError(''); setNotice('')
+    try { await action() }
+    catch (e) {
+      if (e instanceof SignInRequired) {
+        setAccount(null); setPreview(undefined); setIssued(undefined); setSent(false); setCode('')
+      } else setError(e instanceof Error ? e.message : 'Повторите попытку.')
+    } finally { setBusy(false) }
+  }
+  async function refresh() {
+    const data = await api<Dashboard>('relationships')
+    setAccount(data)
+    if (token && data.me.role === 'STUDENT') setPreview(await api<Preview>('invites/preview', { token }))
+  }
+  useEffect(() => {
+    let active = true
+    void run(async () => {
+      const data = await api<Dashboard>('relationships')
+      if (!active) return
+      setAccount(data)
+      if (token && data.me.role === 'STUDENT') setPreview(await api<Preview>('invites/preview', { token }))
+    })
+    return () => { active = false }
+  }, [token])
+  const tutor = account?.me.role === 'TUTOR'
+  const finish = () => window.location.replace('#/connections')
+  return <main className="connections">
+    <header><Logo onClick={() => { location.hash = '/' }} />
+      {account && <Button variant="text" disabled={busy} onClick={() => run(async () => {
+        await api('auth/logout', {}); setAccount(null); setPreview(undefined); setIssued(undefined)
+        setSent(false); setCode(''); setEmail(''); setName('')
+      })}>Выйти</Button>}
+    </header>
+    {account === undefined && !error && <p>Открываем кабинет…</p>}
+    {account === null && <form className="card" onSubmit={event => {
+      event.preventDefault()
+      void run(async () => {
+        if (!sent) { await api('auth/code', { email }); setSent(true); return }
+        await api('auth/verify', { email, code, name, role })
+        setCode(''); setSent(false); await refresh()
+      })
+    }}>
+      <h1>{token ? 'Приглашение к занятиям' : 'Вход в REP'}</h1>
+      {sent ? <>
+        <p>Введите код из письма на {email}. Код действует 10 минут.</p>
+        <label className="field">Код из письма<input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{8}" required value={code} onChange={e => setCode(e.target.value)} /></label>
+        <Button type="submit" disabled={busy}>Подтвердить почту</Button>
+        <Button variant="text" disabled={busy} onClick={() => { setSent(false); setCode(''); setError('') }}>Изменить почту или запросить новый код</Button>
+      </> : <>
+        <p>{token ? 'Войдите как ученик. После входа вы сможете принять приглашение.' : 'Если вы здесь впервые, после подтверждения почты мы создадим кабинет.'}</p>
+        <label className="field">Электронная почта<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+        <label className="field">Имя для нового аккаунта<input autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
+        {!token && <label className="field">Роль для нового аккаунта<select value={role} onChange={e => setRole(e.target.value)}><option value="TUTOR">Репетитор</option><option value="STUDENT">Ученик</option></select></label>}
+        <Button type="submit" disabled={busy}>Получить код</Button>
+      </>}
+    </form>}
+    {account && <>
+      <p className="muted">{account.me.displayName} · {tutor ? 'Репетитор' : 'Ученик'}</p>
+      {token && <section className="card">
+        <h1>Приглашение к занятиям</h1>
+        {tutor ? <p>Выйдите из кабинета репетитора и войдите как ученик по этой ссылке.</p> : preview && <>
+          <p>Репетитор <strong>{preview.tutor.displayName}</strong> увидит ваше имя в списке учеников. Ссылка действует до {date(preview.expiresAt)}.</p>
+          <Button disabled={busy} onClick={() => run(async () => {
+            await api('invites/accept', { token, consent: true }); finish()
+          })}>Принять приглашение</Button>
+        </>}
+        <Button variant="text" disabled={busy} onClick={finish}>Вернуться в кабинет</Button>
+      </section>}
+      {!token && tutor && <section className="card">
+        <h1>Пригласить ученика</h1>
+        <p>Одна ссылка для одного ученика. Она действует 7 дней. Скопируйте её до закрытия страницы.</p>
+        <Button disabled={busy} onClick={() => run(async () => {
+          const invite = await api<Link & { token: string }>('invites', {})
+          setIssued({ id: invite.id, url: location.origin + location.pathname + '#/invite/' + invite.token })
+          setAccount({ ...account, invites: [invite, ...account.invites] })
+        })}>Создать ссылку</Button>
+        {issued && <>
+          <label className="field">Ссылка для ученика<input readOnly value={issued.url} onFocus={e => e.target.select()} /></label>
+          <Button variant="secondary" onClick={() => run(async () => {
+            try { await navigator.clipboard.writeText(issued.url); setNotice('Ссылка скопирована') }
+            catch { setError('Выделите ссылку и скопируйте вручную.') }
+          })}>Скопировать ссылку</Button>
+        </>}
+        {account.invites.map(link => <div className="connection-row" key={link.id}>
+          <span>{link.id === issued?.id ? 'Новая ссылка' : 'Ссылка ' + link.id.slice(0, 6)} · до {date(link.expiresAt)}</span>
+          <Button variant="text" disabled={busy} onClick={() => run(async () => {
+            await api('invites/' + link.id + '/revoke', {})
+            if (link.id === issued?.id) setIssued(undefined)
+            await refresh(); setNotice('Ссылка отозвана')
+          })}>Отозвать</Button>
+        </div>)}
+      </section>}
+      {!token && <section className="card">
+        <div className="connection-row"><h2>{tutor ? 'Мои ученики' : 'Мои репетиторы'}</h2><Button disabled={busy} variant="text" onClick={() => run(refresh)}>Обновить</Button></div>
+        {account.people.length === 0 && <p className="muted">{tutor ? 'Здесь появятся ученики, принявшие приглашение.' : 'Откройте ссылку от репетитора, чтобы подключиться.'}</p>}
+        {account.people.map(person => <div className="connection-row" key={person.id}><strong>{person.displayName}</strong></div>)}
+      </section>}
+    </>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {account === undefined && error && <Button onClick={() => run(refresh)}>Повторить</Button>}
+    {notice && <p role="status">{notice}</p>}
+  </main>
+}

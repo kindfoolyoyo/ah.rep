@@ -40,12 +40,10 @@ export default function Onboarding({ route, go, profile, update }: { route: Rout
         <div className="wizard-actions"><Button type="submit">Продолжить</Button><Button variant="secondary" onClick={() => go('/tutor/student')}>Настроить позже</Button></div>
       </form>}
 
-      {route === '/tutor/student' && <form className="wizard-content add-student-form" onSubmit={event => submit(event, '/tutor/home')}>
-        <label className="field">Имя ученика<input value={profile.student} onChange={event => update({ student: event.target.value })} placeholder="Анна" required maxLength={80} /></label>
-        <label className="field">Предмет<input value={profile.subject} onChange={event => update({ subject: event.target.value })} placeholder="Английский" maxLength={100} required /></label>
-        <label className="field">Уровень (необязательно)<input value={profile.level} onChange={event => update({ level: event.target.value })} placeholder="B1" maxLength={30} /></label>
-        <div className="wizard-actions"><Button type="submit">Добавить ученика</Button><Button variant="secondary" onClick={() => go('/tutor/home')}>Сделаю позже</Button></div>
-      </form>}
+      {route === '/tutor/student' && <section className="wizard-content">
+        <p>Создайте одноразовую ссылку в кабинете. Ученик появится в списке после подтверждения почты и принятия приглашения.</p>
+        <div className="wizard-actions"><Button onClick={() => { location.hash = '/connections' }}>Пригласить ученика</Button><Button variant="secondary" onClick={() => go('/tutor/home')}>Посмотреть демоверсию</Button></div>
+      </section>}
 
       {route === '/student/invite' && <article className="invite-card card"><h2>{profile.name || 'Мария'} Иванова</h2><p>{profile.subject || 'Английский'} язык</p><p className="invite-date">Следующее занятие: 22 октября · 17:00</p><Button onClick={() => go('/student/goal')}>Присоединиться</Button></article>}
 

@@ -1,7 +1,7 @@
 name: REP CI
 on:
   push:
-    branches: [main, hack, codex/1-api-postgres, codex/5-file-safety]
+    branches: [main, hack, codex/1-api-postgres, codex/5-file-safety, codex/4-invitations]
   pull_request:
 
 permissions:
@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports:
+          - 8025:8025
       clamav:
         image: clamav/clamav:stable
         ports:
@@ -51,6 +55,12 @@ jobs:
       - name: Verify attachment storage and permissions
         working-directory: apps/api
         run: node --test test/files.integration.cjs
+      - name: Check invitations with Mailpit and PostgreSQL
+        working-directory: apps/api
+        env:
+          WEB_ORIGIN: http://127.0.0.1:5173
+          LOCAL_MAILPIT: '1'
+        run: node --test test/invites.integration.cjs
       - name: Check API against PostgreSQL
         working-directory: apps/api
         run: |

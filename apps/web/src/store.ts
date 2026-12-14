@@ -10,7 +10,6 @@ export type Homework = { id: string; studentId: string; title: string; dueDate: 
 export type AppData = { version: 1; profile: DemoProfile; students: Student[]; lessons: Lesson[]; materials: Material[]; homework: Homework[] }
 export type Action =
   | { type: 'profile.update'; change: Partial<DemoProfile> }
-  | { type: 'student.add'; student: Student }
   | { type: 'lesson.add'; lesson: Lesson }
   | { type: 'material.add'; material: Material }
   | { type: 'homework.update'; id: string; change: Partial<Omit<Homework, 'id' | 'studentId'>> }
@@ -32,7 +31,6 @@ export function reducer(data: AppData, action: Action): AppData {
       const profile = { ...data.profile, ...action.change }
       return { ...data, profile, students: data.students.map(student => student.id === 'anna' ? { ...student, name: profile.student || 'Анна', subject: profile.subject || 'Английский', level: profile.level } : student) }
     }
-    case 'student.add': return { ...data, students: [...data.students, action.student] }
     case 'lesson.add': return { ...data, lessons: [action.lesson, ...data.lessons] }
     case 'material.add': return { ...data, materials: [...data.materials, action.material] }
     case 'homework.update': return { ...data, homework: data.homework.map(homework => homework.id === action.id ? { ...homework, ...action.change } : homework) }

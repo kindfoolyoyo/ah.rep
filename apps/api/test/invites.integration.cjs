@@ -1,0 +1,98 @@
+require('reflect-metadata')
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { randomUUID, createHash } = require('node:crypto')
+const { NestFactory } = require('@nestjs/core')
+const { AppModule } = require('../dist/app.module')
+const { DatabaseService } = require('../dist/database/database.service')
+
+test('invitations across independent sessions', async t => {
+  assert.equal(process.env.LOCAL_MAILPIT, '1')
+  assert.notEqual(process.env.NODE_ENV, 'production')
+  const app = await NestFactory.create(AppModule, { logger: ['error'] })
+  app.setGlobalPrefix('api')
+  await app.listen(0, '127.0.0.1')
+  t.after(() => app.close())
+  const db = app.get(DatabaseService)
+  const base = (await app.getUrl()) + '/api/'
+  const call = async (cookie, path, body, expected = body ? 201 : 200, origin = process.env.WEB_ORIGIN) => {
+    const res = await fetch(base + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { cookie, origin, 'X-REP': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (expected) assert.equal(res.status, expected, path + ' ' + (data.message ?? ''))
+    return { data, status: res.status, cookie: res.headers.get('set-cookie')?.split(';')[0] }
+  }
+  async function login(name, role, email = randomUUID() + '@example.test') {
+    await call('', 'auth/code', { email })
+    const mailbox = 'http://127.0.0.1:8025/api/v1/'
+    const list = await (await fetch(mailbox + 'messages')).json()
+    const msg = list.messages.find(m => m.To.some(to => to.Address === email))
+    assert.ok(msg)
+    const mail = await (await fetch(mailbox + 'message/' + msg.ID)).json()
+    const code = mail.Text.match(/[0-9]{8}/)[0]
+    const { cookie } = await call('', 'auth/verify', { email, name, role, code })
+    await call('', 'auth/verify', { email, code }, 400)
+    const { me } = (await call(cookie, 'relationships')).data
+    return { cookie, email, id: me.id, role: me.role }
+  }
+  const issue = async actor => (await call(actor.cookie, 'invites', {})).data
+  const accept = (actor, link, status) => call(actor.cookie, 'invites/accept', { token: link.token, consent: true }, status)
+  const people = async actor => (await call(actor.cookie, 'relationships')).data.people.map(p => p.id).sort()
+  const tutor = await login('Татьяна', 'TUTOR')
+  const second = await login('Пётр', 'TUTOR')
+  const first = await issue(tutor)
+  const student = await login('Анна', 'STUDENT')
+  const other = await login('Иван', 'STUDENT')
+
+  await t.test('hash only, seven days, no implicit acceptance or role escalation', async () => {
+    const row = await db.invite.findUniqueOrThrow({ where: { id: first.id } })
+    assert.equal(row.tokenHash, createHash('sha256').update(first.token).digest('hex'))
+    assert.ok(Math.abs(+row.expiresAt - +row.createdAt - 7 * 86400000) < 5000)
+    await call('', 'invites', {}, 401)
+    await call(tutor.cookie, 'invites', {}, 403, 'https://other.invalid')
+    await call(student.cookie, 'invites', {}, 403)
+    await accept(second, first, 403)
+    await call(student.cookie, 'invites/accept', { token: first.token }, 400)
+    await db.user.update({ where: { id: student.id }, data: { emailVerifiedAt: null } })
+    await accept(student, first, 403)
+    await db.user.update({ where: { id: student.id }, data: { emailVerifiedAt: new Date() } })
+    const { data } = await call(student.cookie, 'invites/preview', { token: first.token })
+    assert.deepEqual(data.tutor, { id: tutor.id, displayName: 'Татьяна' })
+    assert.deepEqual(await people(student), [])
+  })
+  await t.test('one token has exactly one winner, repeated links never duplicate the pair', async () => {
+    const results = await Promise.all([accept(student, first, 0), accept(student, first, 0)])
+    assert.deepEqual(results.map(r => r.status).sort(), [201, 409])
+    await accept(other, first, 409)
+    await accept(student, await issue(tutor))
+    assert.deepEqual(await people(tutor), [student.id])
+    assert.deepEqual(await people(second), [])
+    assert.deepEqual(await people(other), [])
+  })
+  await t.test('existing student joins another tutor after login, with isolated lists', async () => {
+    const next = await issue(second)
+    await call(student.cookie, 'auth/logout', {})
+    await call(student.cookie, 'relationships', undefined, 401)
+    const again = await login('Другое имя', 'TUTOR', student.email)
+    assert.equal(again.role, 'STUDENT')
+    await accept(again, next)
+    await accept(other, await issue(second))
+    assert.deepEqual(await people(again), [tutor.id, second.id].sort())
+    assert.deepEqual(await people(second), [student.id, other.id].sort())
+    assert.deepEqual(await people(tutor), [student.id])
+  })
+  await t.test('revocation and expiration return distinct messages', async () => {
+    const link = await issue(tutor)
+    const path = 'invites/' + link.id + '/revoke'
+    await call(second.cookie, path, {}, 404)
+    await call(tutor.cookie, path, {})
+    assert.match((await accept(other, link, 410)).data.message, /отозвал/)
+    const expired = await issue(tutor)
+    await db.invite.update({ where: { id: expired.id }, data: { expiresAt: new Date(0) } })
+    assert.match((await accept(other, expired, 410)).data.message, /истёк/)
+    assert.deepEqual(await people(tutor), [student.id])
+  })
+})
