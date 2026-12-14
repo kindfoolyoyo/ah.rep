@@ -100,7 +100,7 @@ export default function Connections({ token, student }: { token: string; student
         <Button disabled={busy} onClick={() => run(async () => {
           const invite = await api<Link & { token: string }>('invites', {})
           setIssued({ id: invite.id, url: location.origin + location.pathname + '#/invite/' + invite.token })
-          setAccount({ ...account, invites: [invite, ...account.invites] })
+          setAccount({ ...account, invites: [{ id: invite.id, expiresAt: invite.expiresAt }, ...account.invites] })
         })}>Создать ссылку</Button>
         {issued && <>
           <label className="field">Ссылка для ученика<input readOnly value={issued.url} onFocus={e => e.target.select()} /></label>

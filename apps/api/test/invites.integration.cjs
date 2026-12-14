@@ -95,4 +95,14 @@ test('invitations across independent sessions', async t => {
     assert.match((await accept(other, expired, 410)).data.message, /истёк/)
     assert.deepEqual(await people(tutor), [student.id])
   })
+  await t.test('two different students cannot claim the same invitation', async () => {
+    const third = await login('Третий репетитор', 'TUTOR')
+    const another = await login('Новый ученик', 'STUDENT')
+    const link = await issue(third)
+    const actors = [other, another]
+    const results = await Promise.all(actors.map(actor => accept(actor, link, 0)))
+    assert.deepEqual(results.map(r => r.status).sort(), [201, 409])
+    const winner = actors[results.findIndex(r => r.status === 201)]
+    assert.deepEqual(await people(third), [winner.id])
+  })
 })
