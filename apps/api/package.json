@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "start": "node --env-file-if-exists=.env dist/main.js",
-    "test": "node --test test/homework.rules.test.ts"
+    "test": "node --test test/homework.rules.test.ts test/password.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

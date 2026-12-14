@@ -6,6 +6,7 @@ const BASE = '/api'
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
+  if (init.method && init.method !== 'GET') headers.set('X-REP', '1')
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   let response: Response
   try {

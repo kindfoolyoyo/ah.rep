@@ -1,0 +1,30 @@
+// User и TutorStudent общие для входа, приглашений и домашних заданий.
+
+enum Role {
+  TUTOR
+  STUDENT
+}
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  role            Role
+  displayName     String
+  timezone        String    @default("Europe/Moscow")
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  issuedInvites Invite[] @relation("Issuer")
+  acceptedInvites Invite[] @relation("Recipient")
+  sessions Session[]
+
+  asTutor   TutorStudent[] @relation("TutorLinks")
+  asStudent TutorStudent[] @relation("StudentLinks")
+
+  // ДЗ
+  files     File[]
+  materials Material[]
+  homeworks Homework[]
+}

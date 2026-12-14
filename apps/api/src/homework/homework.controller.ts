@@ -1,3 +1,4 @@
+import { SameOrigin, VerifiedSession } from '../invitations/access'
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import type { Response } from 'express'
@@ -13,6 +14,7 @@ const id = new ParseUUIDPipe({ version: '4' })
 
 /** Загрузка и скачивание файлов материалов и ответов. */
 @Controller('files')
+@UseGuards(VerifiedSession, SameOrigin)
 export class FilesController {
   constructor(private readonly files: FilesService) {}
 
@@ -40,6 +42,7 @@ export class FilesController {
 
 /** Репетитор: библиотека «Материалы к ДЗ». */
 @Controller('materials')
+@UseGuards(VerifiedSession, SameOrigin)
 export class MaterialsController {
   constructor(private readonly materials: MaterialsService) {}
 
@@ -77,6 +80,7 @@ export class MaterialsController {
 
 /** Репетитор: рассылка ДЗ и проверка. */
 @Controller('tutor')
+@UseGuards(VerifiedSession, SameOrigin)
 export class TutorHomeworkController {
   constructor(private readonly homework: HomeworkService) {}
 
@@ -114,6 +118,7 @@ export class TutorHomeworkController {
 
 /** Ученик: раздел «ДЗ». :id — это ДЗ конкретного ученика (HomeworkRecipient). */
 @Controller('student/homework')
+@UseGuards(VerifiedSession, SameOrigin)
 export class StudentHomeworkController {
   constructor(private readonly homework: HomeworkService) {}
 
