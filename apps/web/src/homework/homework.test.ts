@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createSubmitter } from './submission.ts'
 import { createDemoApi } from './demoApi.ts'
 import { fileProblem, groupBySubject, localInputToIso } from './logic.ts'
 import type { ApiError, StudentHomeworkItem } from './types.ts'
@@ -126,4 +127,32 @@ test('the seeded student view shows homework from two tutors, including an overd
   const groups = groupBySubject(await api.studentHomework())
   assert.deepEqual(groups.map(g => [g.subject, g.tutors[0].tutor.name]), [['Английский', 'Мария Иванова'], ['Математика', 'Олег Петров']])
   assert.equal(groups[1].tutors[0].items[0].status, 'overdue')
+})
+
+test('lost response: identical retry reuses the attempt, removing the file sends a new one', async () => {
+  const api = createDemoApi(() => now)
+  const [hw] = await api.studentHomework()
+  const file = await api.upload(new File(['ответ'], 'ответ.docx'))
+  let loseResponse = true
+  const send = createSubmitter({
+    async submit(id, input) {
+      const result = await api.submit(id, input)
+      if (loseResponse) throw new Error('offline')
+      return result
+    },
+  })
+  const before = (await api.studentHomeworkDetail(hw.id)).attempts.length
+  await assert.rejects(send(hw.id, 'Ответ', [file.id]), /offline/)
+  await assert.rejects(send(hw.id, 'Ответ', [file.id]), /offline/)
+  loseResponse = false
+  const edited = await send(hw.id, 'Ответ', [])
+  assert.equal(edited.attemptNumber, before + 2)
+  assert.deepEqual(edited.files, [])
+  loseResponse = true
+  await assert.rejects(send(hw.id, 'Черновик', []), /offline/)
+  loseResponse = false
+  const corrected = await send(hw.id, 'Исправлено', [])
+  assert.equal(corrected.body, 'Исправлено')
+  assert.equal(corrected.attemptNumber, before + 4)
+  assert.notEqual((await send(hw.id, 'Исправлено', [])).id, corrected.id)
 })

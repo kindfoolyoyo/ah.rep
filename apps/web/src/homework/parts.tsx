@@ -88,9 +88,14 @@ export function fieldErrors(error: unknown): Record<string, string> {
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')
+  const generation = useRef(0)
   const reload = useCallback(() => {
+    const request = ++generation.current
     setError('')
-    load().then(setData, failure => setError(errorText(failure)))
+    load().then(
+      result => { if (request === generation.current) setData(result) },
+      failure => { if (request === generation.current) setError(errorText(failure)) },
+    )
   }, deps)
   useEffect(reload, [reload])
   return { data, error, reload, setData }

@@ -9,12 +9,16 @@ const { DatabaseService } = require('../dist/database/database.service')
 test('invitations across independent sessions', async t => {
   assert.equal(process.env.LOCAL_MAILPIT, '1')
   assert.notEqual(process.env.NODE_ENV, 'production')
-  const app = await NestFactory.create(AppModule, { logger: ['error'] })
-  app.setGlobalPrefix('api')
-  await app.listen(0, '127.0.0.1')
+  async function start() {
+    const instance = await NestFactory.create(AppModule, { logger: ['error'] })
+    instance.setGlobalPrefix('api')
+    await instance.listen(0, '127.0.0.1')
+    return instance
+  }
+  let app = await start()
   t.after(() => app.close())
   const db = app.get(DatabaseService)
-  const base = (await app.getUrl()) + '/api/'
+  let base = (await app.getUrl()) + '/api/'
   const call = async (cookie, path, body, expected = body ? 201 : 200, origin = process.env.WEB_ORIGIN) => {
     const res = await fetch(base + path, {
       method: body ? 'POST' : 'GET',
@@ -202,5 +206,62 @@ test('invitations across independent sessions', async t => {
     const fresh = await call('', 'auth/login', { email, password: replacement })
     await call(fresh.cookie, 'auth/logout', {})
     await call(fresh.cookie, 'auth/me', undefined, 401)
+  })
+  await t.test('two attempts, distinct reviews and private attachments survive an API restart', async () => {
+    const task = (await call(second.cookie, 'tutor/homework', {
+      subject: 'Алгебра', title: 'Вычисления', instructions: 'Покажите решение',
+      studentIds: [other.id], clientRequestId: randomUUID(),
+    })).data
+    const detail = 'student/homework/' + task.recipients[0].id
+    const submit = detail + '/submissions'
+    const readTutor = 'tutor/homework/' + task.id
+    const outsider = await login('Саша', 'STUDENT')
+    const first = { body: 'Решение', fileIds: [], clientRequestId: randomUUID() }
+    await call(other.cookie, submit, { ...first, body: '  ' }, 400)
+    await call(outsider.cookie, submit, first, 404)
+    const send = async () => (await call(other.cookie, submit, first)).data
+    const [a, retry] = await Promise.all([send(), send()])
+    assert.equal(a.id, retry.id)
+    assert.equal(a.attemptNumber, 1)
+    await call(other.cookie, submit, { ...first, body: 'Изменено' }, 409)
+
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+    const form = new FormData()
+    form.append('file', new Blob([png], { type: 'image/png' }), 'work.png')
+    const upload = await fetch(base + 'files', {
+      method: 'POST', headers: { cookie: other.cookie, origin: process.env.WEB_ORIGIN, 'X-REP': '1' }, body: form,
+    })
+    assert.equal(upload.status, 201)
+    const file = await upload.json()
+    const fileOnly = { fileIds: [file.id], clientRequestId: randomUUID() }
+    const b = (await call(other.cookie, submit, fileOnly)).data
+    assert.equal(b.attemptNumber, 2)
+    assert.equal(b.files[0].id, file.id)
+    const review = attempt => 'tutor/submissions/' + attempt.id + '/feedback'
+    await call(tutor.cookie, review(a), { feedback: 'Чужой' }, 404)
+    await call(other.cookie, review(a), { feedback: 'Подмена' }, 403)
+    await call(second.cookie, review(a), { feedback: 'Покажи ход решения' }, 200)
+    assert.equal((await call(other.cookie, detail)).data.status, 'submitted')
+    await call(second.cookie, review(b), { feedback: 'Теперь верно', grade: '5' }, 200)
+
+    await app.close()
+    app = await start()
+    base = (await app.getUrl()) + '/api/'
+    assert.equal((await call(other.cookie, submit, fileOnly)).data.id, b.id)
+    const studentView = (await call(other.cookie, detail)).data
+    const tutorView = (await call(second.cookie, readTutor)).data.recipients[0]
+    assert.deepEqual(tutorView.attempts, studentView.attempts)
+    assert.equal(studentView.status, 'reviewed')
+    assert.deepEqual(studentView.attempts.map(row => [row.id, row.body, row.feedback, row.grade]), [
+      [b.id, null, 'Теперь верно', '5'], [a.id, 'Решение', 'Покажи ход решения', null],
+    ])
+    await call(outsider.cookie, detail, undefined, 404)
+    await call(tutor.cookie, readTutor, undefined, 404)
+    const download = 'files/' + file.id + '/download'
+    await call(outsider.cookie, download, undefined, 404)
+    await call(tutor.cookie, download, undefined, 404)
+    const bytes = await fetch(base + download, { headers: { cookie: second.cookie } })
+    assert.equal(bytes.status, 200)
+    assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), png)
   })
 })

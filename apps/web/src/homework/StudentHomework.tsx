@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '../ui'
 import { useHomeworkApi } from './api'
-import { formatDate, groupBySubject, requestId } from './logic'
+import { createSubmitter } from './submission'
+import { formatDate, groupBySubject } from './logic'
 import { BackButton, FileLinks, FilePicker, Icon, LoadState, StatusBadge, errorText, uploadAll, useLoad, useUnsavedWarning } from './parts'
 import { AttemptView } from './TutorHomework'
 import type { StudentHomeworkDetail } from './types'
@@ -35,7 +36,11 @@ function StudentHomeworkView({ id, back, notify }: { id: string; back: () => voi
   const api = useHomeworkApi()
   const { data: hw, error, reload } = useLoad(() => api.studentHomeworkDetail(id), [id])
   return <section className="hw-page">
-    <BackButton onClick={back} label="Все задания" />
+    <div className="hw-heading">
+      <BackButton onClick={back} label="Все задания" />
+      {hw && <Button variant="text" onClick={reload}>Обновить ответы</Button>}
+    </div>
+    {hw && error && <p role="alert">{error}</p>}
     {!hw ? <LoadState error={error} reload={reload} /> : <>
       <div className="hw-heading"><h1>{hw.title}</h1><StatusBadge status={hw.status} /></div>
       {hw.lesson && <p>Занятие {formatDate(hw.lesson.startsAt)}</p>}
@@ -54,20 +59,20 @@ function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => v
   const api = useHomeworkApi()
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
-  const [clientRequestId, setClientRequestId] = useState(requestId)
+  const [send] = useState(() => createSubmitter(api))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const dirty = body.trim() !== '' || files.length > 0
   useUnsavedWarning(dirty)
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (busy) return
     if (!dirty) { setProblem('Напишите ответ или приложите файл.'); return }
     setBusy(true); setProblem('')
     try {
       const fileIds = await uploadAll(files, api)
-      // при обрыве связи повтор уйдёт с тем же clientRequestId и не создаст вторую попытку
-      await api.submit(hw.id, { body, fileIds, clientRequestId })
-      setBody(''); setFiles([]); setClientRequestId(requestId())
+      await send(hw.id, body, fileIds)
+      setBody(''); setFiles([])
       onSent()
     } catch (failure) { setProblem(errorText(failure)) } finally { setBusy(false) }
   }
@@ -75,8 +80,8 @@ function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => v
   return <form className="card hw-submit" onSubmit={submit}>
     <h2>{again ? 'Отправить новую попытку' : 'Сдать задание'}</h2>
     {hw.status === 'submitted' && <p className="muted">Предыдущий ответ ещё на проверке. Новая попытка его не заменит — репетитор увидит обе.</p>}
-    <label className="field">Ответ текстом (необязательно)<textarea rows={4} maxLength={10000} value={body} onChange={event => setBody(event.target.value)} placeholder="Можно написать ответ здесь или приложить файл" /></label>
-    <FilePicker files={files} onChange={setFiles} label="Файлы с решением" />
+    <label className="field">Ответ текстом (необязательно)<textarea disabled={busy} rows={4} maxLength={10000} value={body} onChange={event => setBody(event.target.value)} placeholder="Можно написать ответ здесь или приложить файл" /></label>
+    <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><FilePicker files={files} onChange={setFiles} label="Файлы с решением" /></fieldset>
     {problem && <p className="form-error" role="alert">{problem}</p>}
     {problem && files.length > 0 && body.trim() && <Button type="button" disabled={busy} variant="secondary" onClick={() => { setFiles([]); setProblem('') }}>Убрать вложения и оставить текст</Button>}
     <Button type="submit" disabled={busy}><Icon name="send" />{busy ? 'Отправляем…' : 'Отправить ответ'}</Button>
