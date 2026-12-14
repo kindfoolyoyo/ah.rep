@@ -94,11 +94,11 @@ export default function Connections({ token, student }: { token: string; student
           <Button type="submit" disabled={busy}>Войти</Button>
           <Button variant="text" disabled={busy} onClick={() => { setPassword(''); setByPassword(false); setError('') }}>Забыли пароль? Войти по коду</Button>
         </> : <>
-        <label className="field">Имя для нового аккаунта<input autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
-        {!token && <label className="field">Роль для нового аккаунта<select value={role} onChange={e => setRole(e.target.value)}><option value="TUTOR">Репетитор</option><option value="STUDENT">Ученик</option></select></label>}
-        <Button type="submit" disabled={busy}>Получить код</Button>
-        <Button variant="text" disabled={busy} onClick={() => { setByPassword(true); setError('') }}>Войти по паролю</Button>
-        </>
+          <label className="field">Имя для нового аккаунта<input autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
+          {!token && <label className="field">Роль для нового аккаунта<select value={role} onChange={e => setRole(e.target.value)}><option value="TUTOR">Репетитор</option><option value="STUDENT">Ученик</option></select></label>}
+          <Button type="submit" disabled={busy}>Получить код</Button>
+          <Button variant="text" disabled={busy} onClick={() => { setByPassword(true); setError('') }}>Войти по паролю</Button>
+        </>}
       </>}
     </form>}
     {account && <>
