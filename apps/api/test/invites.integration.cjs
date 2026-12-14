@@ -72,6 +72,35 @@ test('invitations across independent sessions', async t => {
     assert.deepEqual(await people(second), [])
     assert.deepEqual(await people(other), [])
   })
+  await t.test('lesson determines recipient and subject, foreign materials and lessons are refused', async () => {
+    const input = { subject: 'Алгебра', studentId: student.id, startsAt: new Date().toISOString() }
+    await call(student.cookie, 'lessons', input, 403)
+    await call(second.cookie, 'lessons', input, 404)
+    const lesson = (await call(tutor.cookie, 'lessons', input)).data
+    const material = { title: 'Памятка', subject: input.subject, body: 'Формула', fileIds: [] }
+    const mine = (await call(tutor.cookie, 'materials', material)).data
+    const foreign = (await call(second.cookie, 'materials', material)).data
+    const task = {
+      lessonId: lesson.id, title: 'Примеры', instructions: 'Решить', clientRequestId: randomUUID(),
+      subject: 'Подмена', studentIds: [other.id], dueAt: new Date(Date.now() + 86400000).toISOString(),
+    }
+    await call(second.cookie, 'tutor/homework', task, 404)
+    await call(tutor.cookie, 'tutor/homework', { ...task, materialIds: [foreign.id] }, 400)
+    const send = async () => (await call(tutor.cookie, 'tutor/homework', { ...task, materialIds: [mine.id] })).data
+    const saved = await send()
+    assert.equal((await send()).id, saved.id)
+    assert.equal(saved.lesson.id, lesson.id)
+    assert.equal(saved.subject, input.subject)
+    assert.deepEqual(saved.recipients.map(r => r.student.id), [student.id])
+    assert.deepEqual((await call(other.cookie, 'student/homework')).data, [])
+    assert.deepEqual((await call(second.cookie, 'lessons')).data, [])
+    const url = 'student/homework/' + saved.recipients[0].id
+    await call(other.cookie, url, undefined, 404)
+    const detail = (await call(student.cookie, url)).data
+    assert.equal(detail.lesson.id, lesson.id)
+    assert.equal(detail.materials[0].body, material.body)
+    assert.equal(detail.dueAt, task.dueAt)
+  })
   await t.test('existing student joins another tutor after login, with isolated lists', async () => {
     const next = await issue(second)
     await call(student.cookie, 'auth/logout', {})
@@ -83,6 +112,16 @@ test('invitations across independent sessions', async t => {
     assert.deepEqual(await people(again), [tutor.id, second.id].sort())
     assert.deepEqual(await people(second), [student.id, other.id].sort())
     assert.deepEqual(await people(tutor), [student.id])
+  })
+  await t.test('standalone homework supports multiple linked students without a lesson', async () => {
+    const task = { subject: 'Физика', title: 'Задачи', instructions: 'Решить', studentIds: [student.id, other.id] }
+    await call(tutor.cookie, 'tutor/homework', task, 400)
+    const result = (await call(second.cookie, 'tutor/homework', task)).data
+    assert.equal(result.lesson, null)
+    assert.equal(result.recipients.length, 2)
+    const inbox = (await call(other.cookie, 'student/homework')).data
+    assert.equal(inbox[0].tutor.id, second.id)
+    assert.equal(inbox[0].lesson, null)
   })
   await t.test('revocation and expiration return distinct messages', async () => {
     const link = await issue(tutor)

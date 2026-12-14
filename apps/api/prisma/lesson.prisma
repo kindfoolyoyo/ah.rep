@@ -1,0 +1,10 @@
+model Lesson {
+  id             String       @id @default(uuid())
+  tutorStudentId String
+  tutorStudent   TutorStudent @relation(fields: [tutorStudentId], references: [id])
+  subject        String
+  startsAt       DateTime
+  homeworks      Homework[]
+
+  @@index([tutorStudentId, startsAt])
+}

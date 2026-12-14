@@ -1,7 +1,7 @@
 name: REP CI
 on:
   push:
-    branches: [main, hack, codex/1-api-postgres, codex/5-file-safety, codex/4-invitations]
+    branches: [main, hack, codex/1-api-postgres, codex/5-file-safety, codex/4-invitations, codex/13-lesson-homework]
   pull_request:
 
 permissions:
@@ -55,13 +55,13 @@ jobs:
       - name: Verify attachment storage and permissions
         working-directory: apps/api
         run: node --test test/files.integration.cjs
-      - name: Check invitations with Mailpit and PostgreSQL
+      - name: Check invitations and homework with Mailpit and PostgreSQL
         working-directory: apps/api
         env:
           WEB_ORIGIN: http://127.0.0.1:5173
           LOCAL_MAILPIT: '1'
         run: node --test test/invites.integration.cjs
-      - name: Exercise invitations in two Chrome contexts
+      - name: Exercise invitations and homework in two Chrome contexts
         env:
           WEB_ORIGIN: http://127.0.0.1:5173
           LOCAL_MAILPIT: '1'

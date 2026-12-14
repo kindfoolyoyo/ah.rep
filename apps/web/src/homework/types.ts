@@ -14,22 +14,26 @@ export type Attempt = {
 }
 
 export type TutorHomeworkItem = {
+  lesson?: { id: string; startsAt: string } | null
   id: string; title: string; subject: string; dueAt: string | null; createdAt: string
   students: string[]; counts: Record<HomeworkStatus, number>
 }
 
 export type TutorHomeworkDetail = {
+  lesson?: { id: string; startsAt: string } | null
   id: string; title: string; subject: string; instructions: string; dueAt: string | null; createdAt: string
   materials: Material[]
   recipients: { id: string; student: StudentOption; status: HomeworkStatus; attempts: Attempt[] }[]
 }
 
 export type StudentHomeworkItem = {
+  lesson?: { id: string; startsAt: string } | null
   id: string; title: string; subject: string; tutor: StudentOption; dueAt: string | null; assignedAt: string
   status: HomeworkStatus; attempts: number
 }
 
 export type StudentHomeworkDetail = {
+  lesson?: { id: string; startsAt: string } | null
   id: string; title: string; subject: string; instructions: string; dueAt: string | null; assignedAt: string
   tutor: StudentOption; status: HomeworkStatus
   materials: Omit<Material, 'locked'>[]
@@ -37,7 +41,7 @@ export type StudentHomeworkDetail = {
 }
 
 export type NewMaterial = { title: string; subject: string; body?: string; fileIds: string[] }
-export type NewHomework = { title: string; subject: string; instructions: string; dueAt: string | null; materialIds: string[]; studentIds: string[]; clientRequestId: string }
+export type NewHomework = { lessonId?: string; title: string; subject: string; instructions: string; dueAt: string | null; materialIds: string[]; studentIds: string[]; clientRequestId: string }
 export type NewSubmission = { body: string; fileIds: string[]; clientRequestId: string }
 
 export type FieldError = { field: string; message: string }
@@ -69,4 +73,10 @@ export interface HomeworkApi {
   // файлы
   upload(file: File): Promise<StoredFile>
   downloadUrl(file: StoredFile): string
+}
+
+export type LessonCard = {
+  id: string; subject: string; startsAt: string
+  participant: { id: string; displayName: string }
+  homeworks: { title: string }[]
 }

@@ -7,6 +7,7 @@ import type { HomeworkStatus } from './homework.rules'
 import { materialView } from './materials.service'
 
 const fileSelect = { select: { file: { select: { id: true, originalName: true, mediaType: true, sizeBytes: true } } }, orderBy: { position: 'asc' as const } }
+const lessonSelect = { select: { id: true, startsAt: true } }
 const materialsInclude = { orderBy: { position: 'asc' as const }, include: { material: { include: { files: fileSelect } } } }
 const attemptsInclude = { orderBy: { attemptNumber: 'desc' as const }, include: { files: fileSelect } }
 
@@ -41,26 +42,46 @@ export class HomeworkService {
 
   /** Создать ДЗ и разослать выбранным ученикам. Всё в одной транзакции; повтор запроса не создаёт дубль. */
   async create(tutorId: string, raw: Record<string, unknown>, now = new Date()) {
-    const parsed = parseHomework(raw, now)
-    if ('errors' in parsed) throw new BadRequestException({ errors: parsed.errors })
-    const input = parsed.value
-
-    if (input.clientRequestId) {
-      const existing = await this.db.homework.findUnique({ where: { tutorId_clientRequestId: { tutorId, clientRequestId: input.clientRequestId } } })
-      if (existing) return this.tutorDetail(tutorId, existing.id, now)
+    const lessonId = raw.lessonId
+    if (lessonId != null && (typeof lessonId !== 'string' || !lessonId.trim())) {
+      throw new BadRequestException('Укажите занятие.')
     }
-
-    const materials = await this.db.material.count({ where: { id: { in: input.materialIds }, ownerTutorId: tutorId, archivedAt: null } })
-    if (materials !== input.materialIds.length) throw new BadRequestException({ errors: [{ field: 'materialIds', message: 'Материал не найден в вашей библиотеке.' }] })
-
-    const links = await this.db.tutorStudent.findMany({ where: { tutorId, studentId: { in: input.studentIds }, status: 'ACTIVE' }, select: { id: true } })
-    if (links.length !== input.studentIds.length) throw new BadRequestException({ errors: [{ field: 'studentIds', message: 'Задание можно отправить только своим активным ученикам.' }] })
+    const clientRequestId = typeof raw.clientRequestId === 'string' ? raw.clientRequestId.trim() : ''
+    if (clientRequestId) {
+      const existing = await this.db.homework.findUnique({ where: { tutorId_clientRequestId: { tutorId, clientRequestId } } })
+      if (existing) {
+        if (existing.lessonId !== (lessonId ?? null)) throw new ConflictException('Запрос уже использован для другого задания.')
+        return this.tutorDetail(tutorId, existing.id, now)
+      }
+    }
 
     try {
       const homework = await this.db.$transaction(async tx => {
+        let fields = raw
+        if (lessonId) {
+          const lesson = await tx.lesson.findFirst({
+            where: { id: lessonId, tutorStudent: { tutorId, status: 'ACTIVE' } },
+            select: { subject: true, tutorStudent: { select: { studentId: true } } },
+          })
+          if (!lesson) throw new NotFoundException('Занятие недоступно.')
+          // Neither the subject nor the recipient can be changed by the request.
+          fields = { ...raw, subject: lesson.subject, studentIds: [lesson.tutorStudent.studentId] }
+        }
+        const parsed = parseHomework(fields, now)
+        if ('errors' in parsed) throw new BadRequestException({ errors: parsed.errors })
+        const input = parsed.value
+        const materials = await tx.material.count({
+          where: { id: { in: input.materialIds }, ownerTutorId: tutorId, archivedAt: null },
+        })
+        if (materials !== input.materialIds.length) throw new BadRequestException('Материал не найден в вашей библиотеке.')
+        const links = await tx.tutorStudent.findMany({
+          where: { tutorId, studentId: { in: input.studentIds }, status: 'ACTIVE' }, select: { id: true },
+        })
+        if (links.length !== input.studentIds.length) throw new BadRequestException('Задание можно отправить только своим активным ученикам.')
+
         const created = await tx.homework.create({
           data: {
-            tutorId, title: input.title, subject: input.subject, instructions: input.instructions, dueAt: input.dueAt,
+            tutorId, lessonId: lessonId ?? null, title: input.title, subject: input.subject, instructions: input.instructions, dueAt: input.dueAt,
             clientRequestId: input.clientRequestId,
             materials: { create: input.materialIds.map((materialId, position) => ({ materialId, position })) },
             recipients: { create: links.map(link => ({ tutorStudentId: link.id })) },
@@ -73,8 +94,9 @@ export class HomeworkService {
       // TODO(Notifications): поставить письмо ученикам в той же транзакции, когда появится pg-boss.
       return this.tutorDetail(tutorId, homework.id, now)
     } catch (error) {
-      if (input.clientRequestId && isUniqueViolation(error)) {
-        const existing = await this.db.homework.findUniqueOrThrow({ where: { tutorId_clientRequestId: { tutorId, clientRequestId: input.clientRequestId } } })
+      if (clientRequestId && isUniqueViolation(error)) {
+        const existing = await this.db.homework.findUniqueOrThrow({ where: { tutorId_clientRequestId: { tutorId, clientRequestId } } })
+        if (existing.lessonId !== (lessonId ?? null)) throw new ConflictException('Запрос уже использован для другого задания.')
         return this.tutorDetail(tutorId, existing.id, now)
       }
       throw error
@@ -88,6 +110,7 @@ export class HomeworkService {
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: {
+        lesson: lessonSelect,
         recipients: {
           include: {
             tutorStudent: { select: { student: { select: { id: true, displayName: true } } } },
@@ -100,7 +123,7 @@ export class HomeworkService {
       const counts: Record<HomeworkStatus, number> = { assigned: 0, overdue: 0, submitted: 0, reviewed: 0 }
       for (const r of hw.recipients) counts[homeworkStatus(hw.dueAt, r.submissions, now)]++
       return {
-        id: hw.id, title: hw.title, subject: hw.subject, dueAt: hw.dueAt, createdAt: hw.createdAt,
+        id: hw.id, lesson: hw.lesson, title: hw.title, subject: hw.subject, dueAt: hw.dueAt, createdAt: hw.createdAt,
         students: hw.recipients.map(r => r.tutorStudent.student.displayName), counts,
       }
     })
@@ -111,6 +134,7 @@ export class HomeworkService {
       where: { id, tutorId },
       include: {
         materials: materialsInclude,
+        lesson: lessonSelect,
         recipients: {
           include: {
             tutorStudent: { select: { student: { select: { id: true, displayName: true } } } },
@@ -121,7 +145,7 @@ export class HomeworkService {
     })
     if (!hw) throw new NotFoundException()
     return {
-      id: hw.id, title: hw.title, subject: hw.subject, instructions: hw.instructions, dueAt: hw.dueAt, createdAt: hw.createdAt,
+      id: hw.id, lesson: hw.lesson, title: hw.title, subject: hw.subject, instructions: hw.instructions, dueAt: hw.dueAt, createdAt: hw.createdAt,
       materials: hw.materials.map(({ material }) => materialView(material)),
       recipients: hw.recipients.map(r => ({
         id: r.id,
@@ -154,12 +178,12 @@ export class HomeworkService {
       orderBy: { createdAt: 'desc' },
       take: 200,
       include: {
-        homework: { select: { title: true, subject: true, dueAt: true, createdAt: true, tutor: { select: { id: true, displayName: true } } } },
+        homework: { select: { lesson: lessonSelect, title: true, subject: true, dueAt: true, createdAt: true, tutor: { select: { id: true, displayName: true } } } },
         submissions: { select: { attemptNumber: true, reviewedAt: true } },
       },
     })
     return rows.map(r => ({
-      id: r.id, title: r.homework.title, subject: r.homework.subject,
+      id: r.id, lesson: r.homework.lesson, title: r.homework.title, subject: r.homework.subject,
       tutor: { id: r.homework.tutor.id, name: r.homework.tutor.displayName },
       dueAt: r.homework.dueAt, assignedAt: r.homework.createdAt,
       status: homeworkStatus(r.homework.dueAt, r.submissions, now), attempts: r.submissions.length,
@@ -170,14 +194,14 @@ export class HomeworkService {
     const r = await this.db.homeworkRecipient.findFirst({
       where: { id: recipientId, tutorStudent: { studentId } },
       include: {
-        homework: { include: { tutor: { select: { id: true, displayName: true } }, materials: materialsInclude } },
+        homework: { include: { lesson: lessonSelect, tutor: { select: { id: true, displayName: true } }, materials: materialsInclude } },
         submissions: attemptsInclude,
       },
     })
     if (!r) throw new NotFoundException()
     const hw = r.homework
     return {
-      id: r.id, title: hw.title, subject: hw.subject, instructions: hw.instructions, dueAt: hw.dueAt, assignedAt: hw.createdAt,
+      id: r.id, lesson: hw.lesson, title: hw.title, subject: hw.subject, instructions: hw.instructions, dueAt: hw.dueAt, assignedAt: hw.createdAt,
       tutor: { id: hw.tutor.id, name: hw.tutor.displayName },
       status: homeworkStatus(hw.dueAt, r.submissions, now),
       materials: hw.materials.map(({ material }) => {

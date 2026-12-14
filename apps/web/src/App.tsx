@@ -1,3 +1,5 @@
+import { HomeworkContext } from './homework/api'
+import { persistentDemoApi } from './homework/storage'
 import Connections from './Connections'
 import { useEffect, useReducer, useState } from 'react'
 import Landing from './Landing'
@@ -25,6 +27,7 @@ export default function App() {
 
 function DemoApp() {
   const [route, setRoute] = useState(() => readRoute(window.location.hash))
+  const [demoApi] = useState(() => persistentDemoApi(() => loadData().data))
   const [loaded] = useState(() => loadData())
   const [data, dispatch] = useReducer(reducer, loaded.data)
   const [storageError, setStorageError] = useState(loaded.error)
@@ -40,7 +43,7 @@ function DemoApp() {
     return () => window.removeEventListener('hashchange', change)
   }, [])
   const screen = route === '/' ? <Landing go={go} />
-    : workspaceRoutes.includes(route) ? <Workspace route={route} go={go} data={data} dispatch={dispatch} />
+    : workspaceRoutes.includes(route) ? <HomeworkContext.Provider value={demoApi}><Workspace route={route} go={go} data={data} dispatch={dispatch} /></HomeworkContext.Provider>
     : <Onboarding key={route} route={route} go={go} profile={data.profile} update={update} />
   return <>{screen}{storageError && <div className="storage-warning" role="alert">{storageError}</div>}</>
 }

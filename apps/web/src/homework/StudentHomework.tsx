@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '../ui'
-import { api } from './api'
+import { useHomeworkApi } from './api'
 import { formatDate, groupBySubject, requestId } from './logic'
 import { BackButton, FileLinks, FilePicker, Icon, LoadState, StatusBadge, errorText, uploadAll, useLoad, useUnsavedWarning } from './parts'
 import { AttemptView } from './TutorHomework'
@@ -9,6 +9,7 @@ import type { StudentHomeworkDetail } from './types'
 
 /** Раздел «ДЗ» ученика: предмет → репетитор → задания. */
 export function StudentHomework({ notify }: { notify: (text: string) => void }) {
+  const api = useHomeworkApi()
   const list = useLoad(() => api.studentHomework())
   const [openId, setOpenId] = useState<string | null>(null)
   if (openId) return <StudentHomeworkView id={openId} back={() => { setOpenId(null); list.reload() }} notify={notify} />
@@ -30,11 +31,13 @@ export function StudentHomework({ notify }: { notify: (text: string) => void }) 
 }
 
 function StudentHomeworkView({ id, back, notify }: { id: string; back: () => void; notify: (text: string) => void }) {
+  const api = useHomeworkApi()
   const { data: hw, error, reload } = useLoad(() => api.studentHomeworkDetail(id), [id])
   return <section className="hw-page">
     <BackButton onClick={back} label="Все задания" />
     {!hw ? <LoadState error={error} reload={reload} /> : <>
       <div className="hw-heading"><h1>{hw.title}</h1><StatusBadge status={hw.status} /></div>
+      {hw.lesson && <p>Занятие {formatDate(hw.lesson.startsAt)}</p>}
       <p className="muted hw-lead">{hw.subject} · {hw.tutor.name}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`}</p>
       {hw.instructions && <p className="hw-body card hw-block">{hw.instructions}</p>}
       {hw.materials.length > 0 && <div className="hw-block"><h2>Материалы</h2>{hw.materials.map(m => <div key={m.id} className="hw-material">
@@ -47,6 +50,7 @@ function StudentHomeworkView({ id, back, notify }: { id: string; back: () => voi
 }
 
 function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => void }) {
+  const api = useHomeworkApi()
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [clientRequestId, setClientRequestId] = useState(requestId)
@@ -59,7 +63,7 @@ function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => v
     if (!dirty) { setProblem('Напишите ответ или приложите файл.'); return }
     setBusy(true); setProblem('')
     try {
-      const fileIds = await uploadAll(files)
+      const fileIds = await uploadAll(files, api)
       // при обрыве связи повтор уйдёт с тем же clientRequestId и не создаст вторую попытку
       await api.submit(hw.id, { body, fileIds, clientRequestId })
       setBody(''); setFiles([]); setClientRequestId(requestId())

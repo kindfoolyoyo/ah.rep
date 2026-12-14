@@ -1,3 +1,4 @@
+import { LessonsController } from './lessons.controller'
 import { Module } from '@nestjs/common'
 import { DatabaseModule } from '../database/database.module'
 import { FileStorage, LocalFileStorage } from './file-storage'
@@ -13,7 +14,7 @@ import { MaterialsService } from './materials.service'
  */
 @Module({
   imports: [DatabaseModule],
-  controllers: [FilesController, MaterialsController, TutorHomeworkController, StudentHomeworkController],
+  controllers: [LessonsController, FilesController, MaterialsController, TutorHomeworkController, StudentHomeworkController],
   providers: [FileScanner, FilesService, MaterialsService, HomeworkService, { provide: FileStorage, useClass: LocalFileStorage }],
 })
 export class HomeworkModule {}

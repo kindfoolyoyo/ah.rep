@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Dialog } from '../ui'
-import { api } from './api'
+import { useHomeworkApi } from './api'
 import { formatDate, localInputToIso, requestId } from './logic'
 import { BackButton, FileLinks, FilePicker, Icon, LoadState, StatusBadge, errorText, fieldErrors, uploadAll, useLoad } from './parts'
-import type { Attempt, Material, TutorHomeworkDetail } from './types'
+import type { Attempt, LessonCard, Material, TutorHomeworkDetail } from './types'
 
 // ───────────── «Материалы к ДЗ» ─────────────
 
 export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
+  const api = useHomeworkApi()
   const { data: materials, error, reload } = useLoad(() => api.materials())
   const [adding, setAdding] = useState(false)
   const [sending, setSending] = useState<Material | null>(null)
@@ -34,6 +35,7 @@ export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
 }
 
 function NewMaterialDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (material: Material) => void }) {
+  const api = useHomeworkApi()
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -43,7 +45,7 @@ function NewMaterialDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     const form = new FormData(event.currentTarget)
     setBusy(true); setProblem(''); setErrors({})
     try {
-      const fileIds = await uploadAll(files)
+      const fileIds = await uploadAll(files, api)
       onCreated(await api.createMaterial({ title: String(form.get('title')), subject: String(form.get('subject')), body: String(form.get('body')), fileIds }))
     } catch (failure) { setErrors(fieldErrors(failure)); setProblem(errorText(failure)) } finally { setBusy(false) }
   }
@@ -62,8 +64,9 @@ function NewMaterialDialog({ onClose, onCreated }: { onClose: () => void; onCrea
 
 // ───────────── Рассылка ДЗ ─────────────
 
-export function NewHomeworkDialog({ preselected, onClose, onCreated }: { preselected?: Material; onClose: () => void; onCreated: (homework: TutorHomeworkDetail) => void }) {
-  const options = useLoad(() => Promise.all([api.materials(), api.students()]))
+export function NewHomeworkDialog({ lesson, preselected, onClose, onCreated }: { lesson?: LessonCard; preselected?: Material; onClose: () => void; onCreated: (homework: TutorHomeworkDetail) => void }) {
+  const api = useHomeworkApi()
+  const options = useLoad(() => Promise.all([api.materials(), lesson ? Promise.resolve([]) : api.students()]))
   const [clientRequestId] = useState(requestId) // один на открытие формы: повторное нажатие не создаст дубль
   const [materialIds, setMaterialIds] = useState<string[]>(preselected ? [preselected.id] : [])
   const [studentIds, setStudentIds] = useState<string[]>([])
@@ -78,7 +81,7 @@ export function NewHomeworkDialog({ preselected, onClose, onCreated }: { presele
     try {
       onCreated(await api.createHomework({
         title: String(form.get('title')), subject: String(form.get('subject')), instructions: String(form.get('instructions')),
-        dueAt: localInputToIso(String(form.get('dueAt'))), materialIds, studentIds, clientRequestId,
+        dueAt: localInputToIso(String(form.get('dueAt'))), materialIds, studentIds, lessonId: lesson?.id, clientRequestId,
       }))
     } catch (failure) { setErrors(fieldErrors(failure)); setProblem(errorText(failure)) } finally { setBusy(false) }
   }
@@ -87,7 +90,7 @@ export function NewHomeworkDialog({ preselected, onClose, onCreated }: { presele
   return <Dialog title="Новое ДЗ" onClose={onClose} className="hw-dialog">
     <form className="dialog-form" onSubmit={submit}>
       <label className="field">Название<input name="title" required maxLength={120} defaultValue={preselected?.title ?? ''} placeholder="Past Simple: упражнения 1–5" /></label>
-      <label className="field">Предмет<input name="subject" required maxLength={100} defaultValue={preselected?.subject ?? ''} placeholder="Английский" /></label>
+      <label className="field">Предмет<input name="subject" required maxLength={100} readOnly={!!lesson} defaultValue={lesson?.subject ?? preselected?.subject ?? ''} placeholder="Английский" /></label>
       <label className="field">Что сделать<textarea name="instructions" rows={4} maxLength={10000} placeholder="Сделайте упражнения 1–5. Ответ пришлите файлом Word или фото тетради." /></label>
       {errors.instructions && <p className="form-error">{errors.instructions}</p>}
       <label className="field">Сдать до (необязательно)<input name="dueAt" type="datetime-local" /></label>
@@ -101,6 +104,7 @@ export function NewHomeworkDialog({ preselected, onClose, onCreated }: { presele
           </label>)}
       </fieldset>
 
+      {lesson ? <p>Получатель: <strong>{lesson.participant.displayName}</strong> · занятие {formatDate(lesson.startsAt)}</p> :
       <fieldset className="hw-choices"><legend>Кому отправить</legend>
         {students.length === 0 ? <p className="muted">Пока нет активных учеников — сначала пригласите ученика.</p> : <>
           <label className="hw-check hw-check--all"><input type="checkbox" checked={studentIds.length === students.length} onChange={() => setStudentIds(studentIds.length === students.length ? [] : students.map(s => s.id))} /><span>Всем активным ученикам</span></label>
@@ -109,10 +113,10 @@ export function NewHomeworkDialog({ preselected, onClose, onCreated }: { presele
           </label>)}
         </>}
         {errors.studentIds && <p className="form-error">{errors.studentIds}</p>}
-      </fieldset>
+      </fieldset>}
 
-      {problem && !Object.keys(errors).length && <p className="form-error" role="alert">{problem}</p>}
-      <Button type="submit" disabled={busy || studentIds.length === 0}><Icon name="send" />{busy ? 'Отправляем…' : studentIds.length ? `Отправить (${studentIds.length})` : 'Выберите учеников'}</Button>
+      {problem && <p className="form-error" role="alert">{problem}</p>}
+      <Button type="submit" disabled={busy || (!lesson && studentIds.length === 0)}><Icon name="send" />{busy ? 'Отправляем…' : lesson ? 'Выдать ДЗ' : studentIds.length ? `Отправить (${studentIds.length})` : 'Выберите учеников'}</Button>
     </form>
   </Dialog>
 }
@@ -120,6 +124,7 @@ export function NewHomeworkDialog({ preselected, onClose, onCreated }: { presele
 // ───────────── Выданные ДЗ и проверка ─────────────
 
 export function TutorHomework({ notify }: { notify: (text: string) => void }) {
+  const api = useHomeworkApi()
   const list = useLoad(() => api.tutorHomework())
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -129,7 +134,7 @@ export function TutorHomework({ notify }: { notify: (text: string) => void }) {
     {!list.data ? <LoadState error={list.error} reload={list.reload} />
       : list.data.length === 0 ? <div className="card hw-empty"><p>Вы ещё не выдавали ДЗ.</p><Button onClick={() => setCreating(true)}>Создать первое ДЗ</Button></div>
       : <div className="hw-list">{list.data.map(hw => <button className="card hw-row" key={hw.id} onClick={() => setOpenId(hw.id)}>
-        <div><h3>{hw.title}</h3><p className="muted">{hw.subject}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`} · {hw.students.join(', ')}</p></div>
+        <div><h3>{hw.title}</h3><p className="muted">{hw.subject}{hw.lesson && ` · занятие ${formatDate(hw.lesson.startsAt)}`}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`} · {hw.students.join(', ')}</p></div>
         <div className="hw-counts">
           {hw.counts.submitted > 0 && <span className="hw-status hw-status--submitted">Проверить: {hw.counts.submitted}</span>}
           {hw.counts.reviewed > 0 && <span className="hw-status hw-status--reviewed">Проверено: {hw.counts.reviewed}</span>}
@@ -141,11 +146,13 @@ export function TutorHomework({ notify }: { notify: (text: string) => void }) {
 }
 
 function TutorHomeworkView({ id, back, notify }: { id: string; back: () => void; notify: (text: string) => void }) {
+  const api = useHomeworkApi()
   const { data: hw, error, reload } = useLoad(() => api.tutorHomeworkDetail(id), [id])
   return <section className="hw-page">
     <BackButton onClick={back} label="Все задания" />
     {!hw ? <LoadState error={error} reload={reload} /> : <>
       <h1>{hw.title}</h1>
+      {hw.lesson && <p>Занятие {formatDate(hw.lesson.startsAt)}</p>}
       <p className="muted hw-lead">{hw.subject} · выдано {formatDate(hw.createdAt, false)}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`}</p>
       {hw.instructions && <p className="hw-body card hw-block">{hw.instructions}</p>}
       {hw.materials.length > 0 && <div className="hw-block"><h2>Материалы</h2>{hw.materials.map(m => <div key={m.id} className="hw-material"><strong>{m.title}</strong>{m.body && <p className="hw-body muted">{m.body}</p>}<FileLinks files={m.files} /></div>)}</div>}
@@ -171,6 +178,7 @@ export function AttemptView({ attempt }: { attempt: Attempt }) {
 }
 
 function AttemptReview({ attempt, onSaved }: { attempt: Attempt; onSaved: () => void }) {
+  const api = useHomeworkApi()
   const [editing, setEditing] = useState(!attempt.reviewedAt)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
