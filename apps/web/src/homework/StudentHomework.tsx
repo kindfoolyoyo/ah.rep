@@ -73,6 +73,7 @@ function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => v
     <label className="field">Ответ текстом (необязательно)<textarea rows={4} maxLength={10000} value={body} onChange={event => setBody(event.target.value)} placeholder="Можно написать ответ здесь или приложить файл" /></label>
     <FilePicker files={files} onChange={setFiles} label="Файлы с решением" />
     {problem && <p className="form-error" role="alert">{problem}</p>}
+    {problem && files.length > 0 && body.trim() && <Button type="button" disabled={busy} variant="secondary" onClick={() => { setFiles([]); setProblem('') }}>Убрать вложения и оставить текст</Button>}
     <Button type="submit" disabled={busy}><Icon name="send" />{busy ? 'Отправляем…' : 'Отправить ответ'}</Button>
   </form>
 }

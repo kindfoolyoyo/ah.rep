@@ -1,7 +1,7 @@
 name: REP CI
 on:
   push:
-    branches: [main, hack, codex/1-api-postgres]
+    branches: [main, hack, codex/1-api-postgres, codex/5-file-safety]
   pull_request:
 
 permissions:
@@ -12,6 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
+      clamav:
+        image: clamav/clamav:stable
+        ports:
+          - 3310:3310
+        options: >-
+          --health-cmd "clamdscan --ping=1"
+          --health-interval 10s --health-timeout 5s --health-retries 24
       postgres:
         image: postgres:16-alpine
         env:
@@ -41,6 +48,9 @@ jobs:
         run: pnpm exec prisma migrate diff --from-schema-datasource prisma --to-schema-datamodel prisma --exit-code
       - run: pnpm build
       - run: pnpm test
+      - name: Verify attachment storage and permissions
+        working-directory: apps/api
+        run: node --test test/files.integration.cjs
       - name: Check API against PostgreSQL
         working-directory: apps/api
         run: |
@@ -49,5 +59,6 @@ jobs:
           trap 'kill "$pid" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health | jq -e '.status == "ok" and .database == "up"'
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/tutor/students)" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -F 'file=@package.json' http://127.0.0.1:3000/api/files)" = 401
           docker stop "${{ job.services.postgres.id }}"
           test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health)" = 503

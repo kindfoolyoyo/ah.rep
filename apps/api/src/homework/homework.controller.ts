@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import type { Response } from 'express'
-import { CurrentUser, assertStudent, assertTutor } from './current-user'
+import { CurrentUser, RequireSession, assertStudent, assertTutor } from './current-user'
 import type { AuthUser } from './current-user'
 import { FilesService } from './files.service'
 import type { UploadedBlob } from './files.service'
@@ -17,7 +17,8 @@ export class FilesController {
   constructor(private readonly files: FilesService) {}
 
   @Post()
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: LIMITS.fileBytes + 1, files: 1 } }))
+  @UseGuards(RequireSession)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: LIMITS.fileBytes + 1, files: 1, fields: 0, parts: 2 } }))
   upload(@CurrentUser() user: AuthUser, @UploadedFile() file: UploadedBlob | undefined) {
     return this.files.upload(user, file)
   }

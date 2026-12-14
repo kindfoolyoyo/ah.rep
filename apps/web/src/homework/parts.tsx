@@ -59,9 +59,16 @@ export function FilePicker({ files, onChange, label = 'Файлы', max = 10 }: 
   </div>
 }
 
+// A retry after a partial failure should not upload the same File twice.
+const uploaded = new WeakMap<File, string>()
+
 export async function uploadAll(files: File[]): Promise<string[]> {
   const ids: string[] = []
-  for (const file of files) ids.push((await api.upload(file)).id)
+  for (const file of files) {
+    const id = uploaded.get(file) ?? (await api.upload(file)).id
+    uploaded.set(file, id)
+    ids.push(id)
+  }
   return ids
 }
 

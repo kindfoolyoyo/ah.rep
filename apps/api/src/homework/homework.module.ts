@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { DatabaseModule } from '../database/database.module'
 import { FileStorage, LocalFileStorage } from './file-storage'
+import { FileScanner } from './file-scanner'
 import { FilesService } from './files.service'
 import { FilesController, MaterialsController, StudentHomeworkController, TutorHomeworkController } from './homework.controller'
 import { HomeworkService } from './homework.service'
@@ -13,6 +14,6 @@ import { MaterialsService } from './materials.service'
 @Module({
   imports: [DatabaseModule],
   controllers: [FilesController, MaterialsController, TutorHomeworkController, StudentHomeworkController],
-  providers: [FilesService, MaterialsService, HomeworkService, { provide: FileStorage, useClass: LocalFileStorage }],
+  providers: [FileScanner, FilesService, MaterialsService, HomeworkService, { provide: FileStorage, useClass: LocalFileStorage }],
 })
 export class HomeworkModule {}
