@@ -1,0 +1,133 @@
+// Модуль ДЗ: библиотека материалов репетитора, выдача ДЗ выбранным ученикам, попытки сдачи и проверка.
+// Схема разбита на файлы (multi-file schema): команды Prisma используют --schema prisma.
+// Связи на User и TutorStudent — из модулей Auth и Tutoring (см. _shared-stub.prisma).
+
+enum FileStatus {
+  PENDING
+  READY
+  REJECTED
+}
+
+/// Загруженный файл. Доступ к нему даёт только материал или сдача, к которым он приложен.
+model File {
+  id           String     @id @default(uuid())
+  ownerId      String
+  owner        User       @relation(fields: [ownerId], references: [id])
+  storageKey   String     @unique
+  originalName String
+  mediaType    String
+  sizeBytes    Int
+  status       FileStatus @default(PENDING)
+  createdAt    DateTime   @default(now())
+
+  materials   MaterialFile[]
+  submissions SubmissionFile[]
+
+  @@index([ownerId, createdAt])
+}
+
+/// Материал из библиотеки репетитора («Материалы к ДЗ»). После первой выдачи в ДЗ не редактируется.
+model Material {
+  id           String    @id @default(uuid())
+  ownerTutorId String
+  ownerTutor   User      @relation(fields: [ownerTutorId], references: [id])
+  title        String
+  subject      String
+  body         String?
+  /// Момент первой выдачи в ДЗ; после него материал только копируется.
+  publishedAt  DateTime?
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  files     MaterialFile[]
+  homeworks HomeworkMaterial[]
+
+  @@index([ownerTutorId, archivedAt, createdAt])
+}
+
+model MaterialFile {
+  materialId String
+  material   Material @relation(fields: [materialId], references: [id])
+  fileId     String
+  file       File     @relation(fields: [fileId], references: [id])
+  position   Int      @default(0)
+
+  @@id([materialId, fileId])
+}
+
+/// Задание, которое репетитор рассылает одному или нескольким своим ученикам.
+model Homework {
+  id              String    @id @default(uuid())
+  tutorId         String
+  tutor           User      @relation(fields: [tutorId], references: [id])
+  subject         String
+  title           String
+  instructions    String    @default("")
+  dueAt           DateTime?
+  /// Повтор того же запроса (обрыв сети) не создаёт второе ДЗ.
+  clientRequestId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  materials  HomeworkMaterial[]
+  recipients HomeworkRecipient[]
+
+  @@unique([tutorId, clientRequestId])
+  @@index([tutorId, createdAt])
+}
+
+model HomeworkMaterial {
+  homeworkId String
+  homework   Homework @relation(fields: [homeworkId], references: [id])
+  materialId String
+  material   Material @relation(fields: [materialId], references: [id])
+  position   Int      @default(0)
+
+  @@id([homeworkId, materialId])
+}
+
+/// ДЗ у конкретного ученика. Адресат задаётся через связь репетитор–ученик,
+/// поэтому ученик чужого репетитора получить задание не может.
+model HomeworkRecipient {
+  id             String       @id @default(uuid())
+  homeworkId     String
+  homework       Homework     @relation(fields: [homeworkId], references: [id])
+  tutorStudentId String
+  tutorStudent   TutorStudent @relation(fields: [tutorStudentId], references: [id])
+  createdAt      DateTime     @default(now())
+
+  submissions Submission[]
+
+  @@unique([homeworkId, tutorStudentId])
+  @@index([tutorStudentId, createdAt])
+}
+
+/// Попытка сдачи. После отправки не меняется; репетитор пишет комментарий к конкретной попытке.
+model Submission {
+  id              String            @id @default(uuid())
+  recipientId     String
+  recipient       HomeworkRecipient @relation(fields: [recipientId], references: [id])
+  attemptNumber   Int
+  body            String?
+  clientRequestId String
+  submittedAt     DateTime          @default(now())
+  feedback        String?
+  grade           String?
+  reviewedAt      DateTime?
+
+  files SubmissionFile[]
+
+  @@unique([recipientId, attemptNumber])
+  @@unique([recipientId, clientRequestId])
+}
+
+model SubmissionFile {
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id])
+  fileId       String
+  file         File       @relation(fields: [fileId], references: [id])
+  position     Int        @default(0)
+
+  @@id([submissionId, fileId])
+}

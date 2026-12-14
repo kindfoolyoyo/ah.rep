@@ -22,7 +22,8 @@ export function Dialog({ title, onClose, children, className = '' }: { title: st
     document.body.style.overflow = 'hidden'
     return () => { dialog.close(); document.body.style.overflow = previous }
   }, [])
-  return <dialog ref={ref} className={`dialog ${className}`} aria-label={title} onClose={onClose} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+  // Strict Mode can queue a close event before reopening the same dialog.
+  return <dialog ref={ref} className={`dialog ${className}`} aria-label={title} onCancel={event => { event.preventDefault(); onClose() }} onClose={event => { if (!event.currentTarget.open) onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="dialog-content">
       <div className="dialog-heading"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Закрыть">×</button></div>
       {children}

@@ -1,0 +1,53 @@
+name: REP CI
+on:
+  push:
+    branches: [main, hack, codex/1-api-postgres]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rep
+          POSTGRES_PASSWORD: rep_ci
+          POSTGRES_DB: rep
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rep -d rep"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://rep:rep_ci@127.0.0.1:5432/rep?schema=public&connect_timeout=3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - name: Check database against multi-file schema
+        working-directory: apps/api
+        run: pnpm exec prisma migrate diff --from-schema-datasource prisma --to-schema-datamodel prisma --exit-code
+      - run: pnpm build
+      - run: pnpm test
+      - name: Check API against PostgreSQL
+        working-directory: apps/api
+        run: |
+          node dist/main.js &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health | jq -e '.status == "ok" and .database == "up"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/tutor/students)" = 401
+          docker stop "${{ job.services.postgres.id }}"
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health)" = 503

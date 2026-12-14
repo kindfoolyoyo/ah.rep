@@ -28,7 +28,7 @@ function MobileMenu({ onClose, onSection, go, login }: { onClose: () => void; on
     document.body.style.overflow = 'hidden'
     return () => { menu.close(); document.body.style.overflow = previous }
   }, [])
-  return <dialog ref={ref} className="mobile-menu" aria-label="Главное меню" onClose={onClose}>
+  return <dialog ref={ref} className="mobile-menu" aria-label="Главное меню" onClose={event => { if (!event.currentTarget.open) onClose() }}>
     <div className="mobile-menu-panel">
       <Logo onClick={() => { onClose(); onSection('top') }} />
       <nav aria-label="Навигация по сайту">{navigation.map(([label, id]) => <button key={id} onClick={() => { onClose(); onSection(id) }}>{label}</button>)}</nav>

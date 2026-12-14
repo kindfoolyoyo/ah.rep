@@ -75,7 +75,7 @@ legend { padding: 0; }
 .role-card:nth-child(2) .role-tags span:first-child { width: 100px; }
 .role-card > .button { margin-top: 18px; width: 200px; }
 .field { display: flex; flex-direction: column; align-items: stretch; gap: 8px; font-size: 13px; line-height: 16px; }
-.field input, .field textarea { width: 100%; min-width: 0; height: 48px; padding: 0 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 14px; color: var(--muted); }
+.field input, .field textarea, .field select { width: 100%; min-width: 0; height: 48px; padding: 0 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 14px; color: var(--muted); }
 .field textarea { height: auto; padding: 12px 13px; line-height: 22px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .about-form, .add-student-form { width: 430px; max-width: 100%; }
@@ -264,11 +264,17 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .materials-list article { margin-bottom: 24px; }
 .materials-list h3 { margin-bottom: 14px; }
 .materials-list p { white-space: pre-line; color: var(--muted); }
+.board-dialog { width: min(1280px, calc(100vw - 32px)); }
+.lesson-board { display: block; width: 100%; height: min(66vh, 720px); border: 1px solid var(--border); border-radius: 8px; }
+.board-materials { margin-bottom: 28px; }
+.board-material { margin-top: 20px; }
+.board-material img { display: block; width: 100%; border: 1px solid var(--border); border-radius: 8px; }
 .faq details { padding-block: 16px; border-top: 1px solid var(--border); }
 .faq summary { cursor: pointer; font-weight: 500; line-height: 24px; }
 .faq p { margin-top: 12px; color: var(--muted); }
 .notice { position: fixed; bottom: 24px; right: 24px; left: auto; max-width: calc(100vw - 48px); display: flex; align-items: center; gap: 20px; padding: 16px 20px; border: 1px solid var(--border); border-radius: 12px; background: white; box-shadow: 0 4px 20px #21242b12; font-size: 14px; z-index: 5; }
 .notice button { font-size: 22px; }
+.storage-warning { position: fixed; z-index: 20; left: 20px; right: 20px; bottom: 20px; padding: 16px 20px; border: 1px solid #b45d5d; border-radius: 12px; background: #fff5f5; color: #8c3030; font-size: 14px; line-height: 22px; }
 .mobile-menu { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: none; border-radius: 20px; background: var(--page-background); color: var(--text); }
 .mobile-menu::backdrop { background: var(--page-background); }
 .mobile-menu-panel { width: 310px; max-width: calc(100vw - 80px); min-height: 100%; background: white; padding: 16px 24px 32px; display: flex; flex-direction: column; }
@@ -405,4 +411,131 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+}
+
+/* ───── Модуль ДЗ: стиль доски для занятий — белые плавающие панели, мягкие тени, чёрный для активного ───── */
+.hw-page {
+  --hw-ink: #16181d; --hw-muted: #7a7f8a; --hw-tile: #f2f3f5; --hw-tile-hover: #e8eaee;
+  --hw-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 10px 30px rgb(16 24 40 / 8%);
+  --hw-radius: 22px; --hw-control: 14px;
+  --hw-gray: #b9bcc2; --hw-pink: #f2b8b8; --hw-peach: #f4c9ad; --hw-yellow: #f2d79a; --hw-green: #b9dcb9; --hw-blue: #b8c8f0;
+  max-width: 900px; color: var(--hw-ink);
+}
+.hw-page h1 { font-weight: 600; letter-spacing: -.5px; }
+.hw-page h2, .hw-page h3, .hw-page strong, .hw-page legend { font-weight: 600; }
+.hw-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.hw-lead { margin-top: 8px; font-size: 15px; line-height: 22px; color: var(--hw-muted); }
+.hw-loading { margin-top: 24px; }
+.hw-page > .form-error { margin-top: 24px; }
+
+/* Кнопки — как «Отменить» и «Фото» на доске */
+.hw-page .button { height: 44px; padding: 0 18px; gap: 8px; border-radius: var(--hw-control); border: 0; font-weight: 600; font-size: 14px; transition: background-color .15s, transform .1s; }
+.hw-page .button:active:not(:disabled) { transform: scale(.98); }
+.hw-page .button--primary { background: var(--hw-ink); color: #fff; }
+.hw-page .button--primary:hover { background: #2b2e35; }
+.hw-page .button--secondary { background: var(--hw-tile); }
+.hw-page .button--secondary:hover { background: var(--hw-tile-hover); }
+.hw-page .button--text { padding: 0 12px; color: var(--hw-muted); }
+.hw-page .button--text:hover { background: var(--hw-tile); color: var(--hw-ink); }
+.hw-icon { width: 18px; height: 18px; flex-shrink: 0; }
+
+/* Панели */
+.hw-page .card, .hw-panel { background: #fff; border: 0; border-radius: var(--hw-radius); box-shadow: var(--hw-shadow); }
+.hw-empty { margin-top: 24px; padding: 28px; display: grid; gap: 16px; justify-items: start; }
+.hw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin-top: 24px; }
+.hw-card { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
+.hw-card h3, .hw-row h3, .hw-recipient h3 { font-size: 16px; line-height: 24px; }
+.hw-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--hw-muted); font-size: 13px; line-height: 18px; }
+.hw-tag { background: var(--hw-tile); color: var(--hw-ink); border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 500; }
+.hw-body { white-space: pre-line; font-size: 14px; line-height: 22px; }
+.hw-clamp { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--hw-muted); }
+.hw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; }
+.hw-actions .button { height: 40px; }
+
+/* Файлы — плитки */
+.hw-files { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; line-height: 18px; }
+.hw-files li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--hw-tile); overflow-wrap: anywhere; }
+.hw-files li .muted { color: var(--hw-muted); white-space: nowrap; }
+.hw-files a { display: inline-flex; align-items: center; gap: 6px; color: var(--hw-ink); font-weight: 600; text-decoration: none; }
+.hw-files a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hw-remove { width: 24px; height: 24px; border-radius: 8px; font-size: 16px; line-height: 1; text-align: center; color: var(--hw-muted); }
+.hw-remove:hover { background: #fff; color: var(--hw-ink); }
+
+/* Списки заданий */
+.hw-list { display: grid; gap: 12px; margin-top: 14px; }
+.hw-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; width: 100%; transition: box-shadow .15s, transform .15s; }
+.hw-row:hover { box-shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 14px 36px rgb(16 24 40 / 12%); transform: translateY(-1px); }
+.hw-row p { margin-top: 4px; font-size: 14px; line-height: 20px; color: var(--hw-muted); }
+.hw-counts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
+
+/* Статусы — белая пилюля с цветной точкой, как «● Доска» */
+.hw-status { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px 0 12px; border-radius: 99px; background: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 4px 14px rgb(16 24 40 / 8%); font-size: 13px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+.hw-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--hw-dot, var(--hw-gray)); }
+.hw-status--assigned { --hw-dot: var(--hw-ink); }
+.hw-status--overdue { --hw-dot: #e07a7a; }
+.hw-status--submitted { --hw-dot: #e8b04a; }
+.hw-status--reviewed { --hw-dot: #4fb36a; }
+
+.hw-subject { margin-top: 32px; }
+.hw-subject h2, .hw-section-title, .hw-block h2, .hw-submit h2 { font-size: 18px; line-height: 26px; }
+.hw-tutor-group { margin-top: 10px; }
+.hw-tutor-group + .hw-tutor-group { margin-top: 22px; }
+.hw-link { color: var(--hw-muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.hw-link:hover { color: var(--hw-ink); }
+
+/* Кнопка «назад» — круг, как на доске */
+.hw-back { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 18px; border-radius: 50%; background: #fff; box-shadow: var(--hw-shadow); color: var(--hw-ink); }
+.hw-back:hover { background: var(--hw-tile); }
+
+.hw-block { margin-top: 24px; }
+.hw-body.card { padding: 18px 20px; }
+.hw-material { display: grid; gap: 10px; margin-top: 12px; padding: 18px 20px; background: #fff; border-radius: var(--hw-radius); box-shadow: var(--hw-shadow); }
+.hw-section-title { margin-top: 32px; }
+.hw-recipient { padding: 20px; margin-top: 12px; display: grid; gap: 14px; }
+.hw-recipient-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hw-attempt { display: grid; gap: 10px; }
+.hw-feedback { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; background: #f1f7f2; }
+.hw-history summary { cursor: pointer; color: var(--hw-muted); font-size: 14px; font-weight: 600; }
+.hw-history .hw-attempt { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hw-tile); }
+.hw-review { display: grid; gap: 14px; }
+.hw-review .button, .hw-submit .button { justify-self: start; }
+.hw-grade { max-width: 140px; }
+.hw-submit { display: grid; gap: 16px; margin-top: 28px; padding: 22px; }
+
+/* Поля — серые плитки без рамки */
+.hw-page .field { font-size: 13px; font-weight: 600; gap: 8px; }
+.hw-page .field input, .hw-page .field textarea { border: 0; border-radius: 12px; background: var(--hw-tile); color: var(--hw-ink); font-weight: 400; }
+.hw-page .field input:focus-visible, .hw-page .field textarea:focus-visible { outline: 2px solid var(--hw-ink); outline-offset: 0; background: #fff; }
+
+/* Выбор учеников и материалов — плитки, выбранная становится чёрной, как активный инструмент */
+.hw-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.hw-choices legend { width: 100%; font-size: 13px; margin-bottom: 10px; }
+.hw-choices > p { width: 100%; }
+.hw-check { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; border-radius: 12px; background: var(--hw-tile); font-size: 14px; line-height: 20px; font-weight: 600; cursor: pointer; transition: background-color .15s; }
+.hw-check:hover { background: var(--hw-tile-hover); }
+.hw-check input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.hw-check:has(input:checked) { background: var(--hw-ink); color: #fff; }
+.hw-check:has(input:checked) .muted { color: #b9bcc4; }
+.hw-check:has(input:focus-visible) { outline: 2px solid var(--hw-ink); outline-offset: 2px; }
+.hw-check .muted { font-weight: 400; }
+.hw-check--all { background: #fff; box-shadow: inset 0 0 0 1.5px var(--hw-tile-hover); }
+
+/* Загрузка файлов — как кнопка «Фото» */
+.hw-dropzone { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--hw-tile); font-size: 14px; line-height: 20px; cursor: pointer; transition: background-color .15s; }
+.hw-dropzone:hover { background: var(--hw-tile-hover); }
+.hw-dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.hw-dropzone:has(input:focus-visible) { outline: 2px solid var(--hw-ink); outline-offset: 2px; }
+.hw-dropzone strong { display: block; }
+.hw-dropzone .muted { display: block; font-size: 12px; font-weight: 400; }
+.hw-dropzone-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: #fff; flex-shrink: 0; }
+
+/* Окна внутри модуля */
+.hw-page .dialog { border: 0; border-radius: 26px; box-shadow: 0 24px 60px rgb(16 24 40 / 18%); }
+.hw-page .dialog::backdrop { background: rgb(22 24 29 / 22%); backdrop-filter: blur(2px); }
+.hw-page .dialog-heading h2 { font-weight: 600; }
+.hw-page .icon-button { border: 0; background: var(--hw-tile); border-radius: 50%; font-size: 22px; }
+
+@media (max-width: 760px) {
+  .hw-row { flex-direction: column; align-items: flex-start; }
+  .hw-counts { justify-content: flex-start; }
 }
