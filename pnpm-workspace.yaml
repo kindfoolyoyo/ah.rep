@@ -1,2 +1,8 @@
 packages:
   - apps/web
+  - apps/api
+
+onlyBuiltDependencies:
+  - esbuild
+  - '@prisma/engines'
+  - prisma

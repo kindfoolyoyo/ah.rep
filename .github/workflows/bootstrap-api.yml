@@ -1,0 +1,34 @@
+name: Generate initial API lock and migration
+on:
+  push:
+    branches: [codex/1-api-postgres]
+permissions:
+  contents: write
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --no-frozen-lockfile --ignore-scripts
+      - working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://localhost/rep
+        run: |
+          mkdir -p prisma/migrations/20261214000000_init
+          pnpm exec prisma migrate diff --from-empty --to-schema-datamodel prisma --script > prisma/migrations/20261214000000_init/migration.sql
+          test -s prisma/migrations/20261214000000_init/migration.sql
+      - name: Save generated files on the issue branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add pnpm-lock.yaml apps/api/prisma/migrations/20261214000000_init/migration.sql
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'chore: lock workspace and generate initial PostgreSQL migration'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/codex/1-api-postgres
