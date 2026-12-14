@@ -17,8 +17,8 @@ export default function App() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
-  if (hash === '#/connections' || hash.startsWith('#/invite/')) {
-    return <Connections key={hash} token={hash.split('/')[2] ?? ''} />
+  if (/^#\/connections(\/(student|tutor))?$/.test(hash) || hash.startsWith('#/invite/')) {
+    return <Connections key={hash} token={hash.startsWith('#/invite/') ? hash.slice(9) : ''} student={hash === '#/connections/student'} />
   }
   return <DemoApp />
 }

@@ -61,6 +61,20 @@ jobs:
           WEB_ORIGIN: http://127.0.0.1:5173
           LOCAL_MAILPIT: '1'
         run: node --test test/invites.integration.cjs
+      - name: Exercise invitations in two Chrome contexts
+        env:
+          WEB_ORIGIN: http://127.0.0.1:5173
+          LOCAL_MAILPIT: '1'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node apps/api/dist/main.js &
+          api_pid=$!
+          pnpm --filter @rep/web exec vite --host 127.0.0.1 --strictPort &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$WEB_ORIGIN" > /dev/null
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node --test apps/web/test/invites.browser.cjs
       - name: Check API against PostgreSQL
         working-directory: apps/api
         run: |

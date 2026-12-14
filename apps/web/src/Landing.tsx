@@ -42,7 +42,7 @@ function MobileMenu({ onClose, onSection, login }: { onClose: () => void; onSect
 export default function Landing({ go }: { go: (route: Route) => void }) {
   const [menu, setMenu] = useState(false)
   const [dialog, setDialog] = useState<string | null>(null)
-  const start = (role: Role) => go(role === 'tutor' ? '/tutor/about' : '/student/invite')
+  const start = (role: Role) => { location.hash = '/connections/' + role }
   const section = (id: string) => {
     if (id === 'faq' || (id === 'how' && window.innerWidth <= 760)) { setDialog(id); return }
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })

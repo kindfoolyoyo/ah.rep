@@ -19,11 +19,11 @@ async function api<T>(path: string, body?: object): Promise<T> {
   return data
 }
 
-export default function Connections({ token }: { token: string }) {
+export default function Connections({ token, student }: { token: string; student: boolean }) {
   const [account, setAccount] = useState<Dashboard | null>()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
-  const [role, setRole] = useState(token ? 'STUDENT' : 'TUTOR')
+  const [role, setRole] = useState(token || student ? 'STUDENT' : 'TUTOR')
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState('')
   const [preview, setPreview] = useState<Preview>()
@@ -44,17 +44,11 @@ export default function Connections({ token }: { token: string }) {
   async function refresh() {
     const data = await api<Dashboard>('relationships')
     setAccount(data)
+    setIssued(current => data.invites.some(link => link.id === current?.id) ? current : undefined)
     if (token && data.me.role === 'STUDENT') setPreview(await api<Preview>('invites/preview', { token }))
   }
   useEffect(() => {
-    let active = true
-    void run(async () => {
-      const data = await api<Dashboard>('relationships')
-      if (!active) return
-      setAccount(data)
-      if (token && data.me.role === 'STUDENT') setPreview(await api<Preview>('invites/preview', { token }))
-    })
-    return () => { active = false }
+    void run(refresh)
   }, [token])
   const tutor = account?.me.role === 'TUTOR'
   const finish = () => window.location.replace('#/connections')

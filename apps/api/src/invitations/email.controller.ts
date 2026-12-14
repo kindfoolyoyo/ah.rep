@@ -51,7 +51,7 @@ export class EmailController {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
         headers: { 'Content-Type': 'application/json', ...local ? {} : { Authorization: 'Bearer ' + process.env.RESEND_API_KEY } },
         body: JSON.stringify(local
-          ? { From: { Address: 'rep@example.test' }, To: [{ Address: email }], Subject: subject, Text: text }
+          ? { From: { Email: 'rep@example.test' }, To: [{ Email: email }], Subject: subject, Text: text }
           : { from: process.env.MAIL_FROM, to: [email], subject, text }),
       })
       if (!result.ok) throw new Error()
