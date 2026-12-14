@@ -101,7 +101,7 @@ test('invitations across independent sessions', async t => {
     assert.equal(detail.materials[0].body, material.body)
     assert.equal(detail.dueAt, task.dueAt)
   })
-  await t.test('existing student joins another tutor after login, with isolated lists', async () => {
+  await t.test('existing student joins another tutor after login, with isolated lists', async context => {
     const next = await issue(second)
     await call(student.cookie, 'auth/logout', {})
     await call(student.cookie, 'relationships', undefined, 401)
@@ -110,6 +110,41 @@ test('invitations across independent sessions', async t => {
     await accept(again, next)
     await accept(other, await issue(second))
     assert.deepEqual(await people(again), [tutor.id, second.id].sort())
+    await context.test('both schedules reject concurrent overlaps and preserve cancellations', async () => {
+      const at = hour => new Date(Date.UTC(2035, 2, 1, hour)).toISOString()
+      const slot = { subject: 'Алгебра', studentId: student.id, startsAt: at(10), durationMinutes: 60, meetingUrl: 'https://example.org/call' }
+      const list = async actor => (await call(actor.cookie, 'lessons')).data
+      const book = (actor, patch = {}) => call(actor.cookie, 'lessons', { ...slot, ...patch }, 0)
+      for (const bad of [{ durationMinutes: 0 }, { durationMinutes: 2.5 }, { meetingUrl: 'http://example.org' }]) {
+        assert.equal((await book(tutor, bad)).status, 400)
+      }
+      const race = await Promise.all([book(tutor), book(second)])
+      assert.deepEqual(race.map(r => r.status).sort(), [201, 409])
+      const winner = race[0].status === 201 ? tutor : second
+      const loser = winner === tutor ? second : tutor
+      const id = race.find(r => r.status === 201).data.id
+      const path = 'lessons/' + id
+      const update = { ...slot, startsAt: at(11), version: 0 }
+      await call(again.cookie, path + '/reschedule', update, 403)
+      await call(loser.cookie, path + '/cancel', { version: 0 }, 404)
+      assert.equal((await book(loser, { startsAt: at(9), durationMinutes: 61 })).status, 409)
+      assert.equal((await book(loser, { startsAt: at(11) })).status, 201)
+      await call(winner.cookie, path + '/reschedule', update, 409)
+      await call(winner.cookie, path + '/reschedule', { ...update, startsAt: at(13) })
+      const moved = (await list(again)).find(row => row.id === id)
+      assert.equal(moved.startsAt, at(13))
+      assert.equal(moved.meetingUrl, slot.meetingUrl)
+      await call(winner.cookie, path + '/cancel', { version: 0 }, 409)
+      await call(winner.cookie, path + '/cancel', { version: moved.version })
+      for (const actor of [winner, again]) {
+        const row = (await list(actor)).find(item => item.id === id)
+        assert.equal(row.status, 'CANCELLED')
+        assert.ok(row.cancelledAt)
+      }
+      assert.equal((await book(loser, { startsAt: at(13) })).status, 201)
+      const sameTutor = await Promise.all([student, other].map(person => book(second, { startsAt: at(16), studentId: person.id })))
+      assert.deepEqual(sameTutor.map(r => r.status).sort(), [201, 409])
+    })
     assert.deepEqual(await people(second), [student.id, other.id].sort())
     assert.deepEqual(await people(tutor), [student.id])
   })

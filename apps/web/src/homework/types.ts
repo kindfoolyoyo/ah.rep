@@ -76,6 +76,8 @@ export interface HomeworkApi {
 }
 
 export type LessonCard = {
+  durationMinutes: number; meetingUrl: string | null; version: number
+  status: "PLANNED" | "COMPLETED" | "CANCELLED"; cancelledAt: string | null
   id: string; subject: string; startsAt: string
   participant: { id: string; displayName: string }
   homeworks: { title: string }[]

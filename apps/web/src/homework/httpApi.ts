@@ -47,8 +47,13 @@ export const httpApi: HomeworkApi = {
   downloadUrl: file => `${BASE}/files/${file.id}/download`,
 }
 
+type Slot = { startsAt: string; durationMinutes: number; meetingUrl: string }
 export const lessonsApi = {
   list: () => request<LessonCard[]>('/lessons'),
-  create: (input: { studentId: string; subject: string; startsAt: string }) =>
+  create: (input: Slot & { studentId: string; subject: string }) =>
     request<{ id: string }>('/lessons', { method: 'POST', body: json(input) }),
+  move: (lesson: LessonCard, slot: Slot) =>
+    request('/lessons/' + lesson.id + '/reschedule', { method: 'POST', body: json({ ...slot, version: lesson.version }) }),
+  cancel: (lesson: LessonCard) =>
+    request('/lessons/' + lesson.id + '/cancel', { method: 'POST', body: json({ version: lesson.version }) }),
 }
