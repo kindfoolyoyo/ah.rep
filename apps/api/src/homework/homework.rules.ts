@@ -46,7 +46,7 @@ export function extensionOf(name: string): string {
 export function checkUpload(file: { originalName: string; sizeBytes: number; head: Uint8Array }):
   { ok: true; mediaType: string; safeName: string } | { ok: false; message: string } {
   const allowed = ALLOWED_FILES[extensionOf(file.originalName)]
-  if (!allowed) return { ok: false, message: 'Можно загрузить PDF, Word, PowerPoint, JPG или PNG.' }
+  if (!Object.hasOwn(ALLOWED_FILES, extensionOf(file.originalName))) return { ok: false, message: 'Можно загрузить PDF, Word, PowerPoint, JPG или PNG.' }
   if (file.sizeBytes <= 0) return { ok: false, message: 'Файл пустой.' }
   if (file.sizeBytes > LIMITS.fileBytes) return { ok: false, message: 'Файл больше 20 МБ.' }
   const expected = SIGNATURES[allowed.signature]

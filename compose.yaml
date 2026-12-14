@@ -14,5 +14,12 @@ services:
       interval: 3s
       timeout: 3s
       retries: 15
+  clamav:
+    image: clamav/clamav:stable
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav-data:/var/lib/clamav
 volumes:
+  clamav-data:
   rep-data:
