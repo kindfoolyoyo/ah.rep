@@ -101,7 +101,7 @@ test('invitations across independent sessions', async t => {
     assert.equal(detail.materials[0].body, material.body)
     assert.equal(detail.dueAt, task.dueAt)
   })
-  await t.test('existing student joins another tutor after login, with isolated lists', async () => {
+  await t.test('existing student joins another tutor after login, with isolated lists', async context => {
     const next = await issue(second)
     await call(student.cookie, 'auth/logout', {})
     await call(student.cookie, 'relationships', undefined, 401)
@@ -110,7 +110,7 @@ test('invitations across independent sessions', async t => {
     await accept(again, next)
     await accept(other, await issue(second))
     assert.deepEqual(await people(again), [tutor.id, second.id].sort())
-    await t.test('both schedules reject concurrent overlaps and preserve cancellations', async () => {
+    await context.test('both schedules reject concurrent overlaps and preserve cancellations', async () => {
       const at = hour => new Date(Date.UTC(2035, 2, 1, hour)).toISOString()
       const slot = { subject: 'Алгебра', studentId: student.id, startsAt: at(10), durationMinutes: 60, meetingUrl: 'https://example.org/call' }
       const list = async actor => (await call(actor.cookie, 'lessons')).data
