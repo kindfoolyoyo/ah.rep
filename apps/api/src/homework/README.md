@@ -40,14 +40,11 @@
 
 ## Подключение
 
-Скелет `apps/api` пока пустой, поэтому модуль ожидает:
-1. `database/database.service.ts` экспортирует `DatabaseService extends PrismaClient`, а `DatabaseModule` экспортирует его.
-2. `AppModule` импортирует `HomeworkModule`, в `main.ts` задан `app.setGlobalPrefix('api')`.
-3. Guard модуля Auth кладёт в `request.user` объект `{ id, role: 'TUTOR' | 'STUDENT' }` (см. `current-user.ts`). Пока его нет, все запросы получают 401.
-4. В `schema.prisma` есть `generator` и `datasource`, а `prisma.config.ts` указывает на папку `prisma/` (схема из нескольких файлов).
-5. Зависимости: `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `@prisma/client`, `prisma`, в dev — `@types/express`, `@types/multer`. Переменная `FILES_DIR` задаёт папку для файлов (по умолчанию `var/files`, её нужно добавить в `.gitignore`).
+Модуль зарегистрирован в AppModule под префиксом `/api`. DatabaseModule экспортирует DatabaseService. Запуск и миграции описаны в корневом README.
 
-Тесты правил: `node --experimental-strip-types --test test/homework.rules.test.ts` (когда появится `apps/api/package.json`). Тест лежит в `test/`, а не в `src/`, чтобы `nest build` его не собирал.
+До #3 закрытые маршруты возвращают 401. Guard авторизации должен заполнить `request.user` полями `id` и `role` (TUTOR или STUDENT). До #13 веб-клиент работает в деморежиме.
+
+Тесты правил из корня проекта — `pnpm --filter @rep/api test`.
 
 ## Что дальше
 - Уведомления ученику о новом ДЗ и репетитору о сдаче (места помечены `TODO(Notifications)`).
