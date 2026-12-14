@@ -49,6 +49,24 @@ test('attachment lifecycle with a real database, filesystem and ClamD', async t 
     await assert.rejects(stat(join(root, row.storageKey)), { code: 'ENOENT' })
   })
 
+  await t.test('a positive scanner verdict denies publication', async () => {
+    const { createServer } = require('node:net')
+    const server = createServer(socket => socket.once('data', () => socket.end('stream: Test FOUND\0')))
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = process.env.CLAMD_PORT
+    try {
+      process.env.CLAMD_PORT = String(server.address().port)
+      await assert.rejects(files.upload(student, { ...blob, originalname: 'blocked.png' }), hasStatus(400))
+      const row = await db.file.findFirstOrThrow({ where: { ownerId: student.id, originalName: 'blocked.png' } })
+      assert.equal(row.status, 'REJECTED')
+      await assert.rejects(download(student, row.id), hasStatus(404))
+    } finally {
+      if (port === undefined) delete process.env.CLAMD_PORT
+      else process.env.CLAMD_PORT = port
+      server.close()
+    }
+  })
+
   const task = await files.upload(tutor, blob)
   const material = await db.material.create({ data: {
     ownerTutorId: tutor.id, title: 'Lesson', subject: 'Math', files: { create: { fileId: task.id } },
@@ -101,5 +119,8 @@ test('attachment lifecycle with a real database, filesystem and ClamD', async t 
     const results = await Promise.allSettled([files.upload(other, blob), files.upload(other, blob)])
     assert.equal(results.filter(r => r.status === 'fulfilled').length, 1)
     assert.equal(results.find(r => r.status === 'rejected').reason.getStatus(), 413)
+    await db.file.update({ where: { id: pending.id }, data: { createdAt: new Date(0) } })
+    await files.upload(other, blob)
+    assert.equal((await db.file.findUniqueOrThrow({ where: { id: pending.id } })).status, 'REJECTED')
   })
 })

@@ -28,6 +28,14 @@ export class FilesService {
     const check = checkUpload({ originalName, sizeBytes: blob.buffer.length, head: blob.buffer.subarray(0, 8) })
     if (!check.ok) throw new BadRequestException({ errors: [{ field: 'file', message: check.message }] })
 
+    // A process crash can leave a reservation behind. Expire it on the next upload.
+    const expired = await this.db.file.updateManyAndReturn({
+      where: { ownerId: user.id, status: 'PENDING', createdAt: { lt: new Date(Date.now() - 15 * 60_000) } },
+      data: { status: 'REJECTED' },
+      select: { storageKey: true },
+    })
+    for (const file of expired) await this.storage.remove(file.storageKey)
+
     const id = randomUUID()
     const storageKey = `${user.id}/${id}`
     const sizeBytes = blob.buffer.length
@@ -62,14 +70,21 @@ export class FilesService {
    * или файл сдачи, если ты её автор или репетитор этого ДЗ. Знание id доступа не даёт.
    */
   async openForDownload(user: AuthUser, fileId: string) {
+    const activeStudent = { studentId: user.id, status: 'ACTIVE' as const }
     const file = await this.db.file.findFirst({
       where: {
         id: fileId,
         status: 'READY',
         OR: [
           { ownerId: user.id },
-          { materials: { some: { material: { publishedAt: { not: null }, homeworks: { some: { homework: { recipients: { some: { tutorStudent: { studentId: user.id, status: 'ACTIVE' } } } } } } } } } },
-          { submissions: { some: { submission: { recipient: { tutorStudent: { status: 'ACTIVE' }, OR: [{ tutorStudent: { studentId: user.id, status: 'ACTIVE' } }, { homework: { tutorId: user.id } }] } } } } },
+          { materials: { some: { material: {
+            publishedAt: { not: null },
+            homeworks: { some: { homework: { recipients: { some: { tutorStudent: activeStudent } } } } },
+          } } } },
+          { submissions: { some: { submission: { recipient: {
+            tutorStudent: { status: 'ACTIVE' },
+            OR: [{ tutorStudent: activeStudent }, { homework: { tutorId: user.id } }],
+          } } } } },
         ],
       },
     })
