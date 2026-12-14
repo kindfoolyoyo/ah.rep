@@ -6,8 +6,11 @@
     "board": "cd whiteboard-go && WHITEBOARD_DEMO=1 go run ./cmd/server",
     "test:board": "cd whiteboard-go && go test -race ./... && node --test web/render.test.mjs",
     "dev": "pnpm --filter @rep/web dev",
-    "build": "pnpm --filter @rep/web build",
-    "typecheck": "pnpm --filter @rep/web typecheck",
-    "test": "pnpm --filter @rep/web test"
+    "build": "pnpm db:generate && pnpm -r build",
+    "typecheck": "pnpm db:generate && pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @rep/api db:generate",
+    "db:migrate": "pnpm --filter @rep/api db:migrate",
+    "api": "pnpm db:generate && pnpm --filter @rep/api build && pnpm --filter @rep/api start"
   }
 }
