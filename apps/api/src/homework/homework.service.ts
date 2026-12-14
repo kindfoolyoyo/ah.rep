@@ -60,7 +60,7 @@ export class HomeworkService {
         let fields = raw
         if (lessonId) {
           const lesson = await tx.lesson.findFirst({
-            where: { id: lessonId, tutorStudent: { tutorId, status: 'ACTIVE' } },
+            where: { id: lessonId, status: { not: 'CANCELLED' }, tutorStudent: { tutorId, status: 'ACTIVE' } },
             select: { subject: true, tutorStudent: { select: { studentId: true } } },
           })
           if (!lesson) throw new NotFoundException('Занятие недоступно.')

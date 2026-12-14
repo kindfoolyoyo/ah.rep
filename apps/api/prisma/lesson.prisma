@@ -4,7 +4,18 @@ model Lesson {
   tutorStudent   TutorStudent @relation(fields: [tutorStudentId], references: [id])
   subject        String
   startsAt       DateTime
+  durationMinutes Int          @default(60)
+  meetingUrl      String?
+  status          LessonStatus @default(PLANNED)
+  cancelledAt     DateTime?
+  version         Int          @default(0)
   homeworks      Homework[]
 
   @@index([tutorStudentId, startsAt])
+}
+
+enum LessonStatus {
+  PLANNED
+  COMPLETED
+  CANCELLED
 }
