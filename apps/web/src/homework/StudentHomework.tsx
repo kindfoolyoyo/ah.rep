@@ -15,6 +15,7 @@ export function StudentHomework({ notify }: { notify: (text: string) => void }) 
   if (openId) return <StudentHomeworkView id={openId} back={() => { setOpenId(null); list.reload() }} notify={notify} />
   return <section className="hw-page">
     <h1>Домашние задания</h1>
+    <p className="hw-lead">Часовой пояс: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
     {!list.data ? <LoadState error={list.error} reload={list.reload} />
       : list.data.length === 0 ? <div className="card hw-empty"><p>Заданий пока нет. Когда репетитор отправит ДЗ, оно появится здесь.</p></div>
       : groupBySubject(list.data).map(group => <div className="hw-subject" key={group.subject}>
@@ -22,7 +23,7 @@ export function StudentHomework({ notify }: { notify: (text: string) => void }) 
         {group.tutors.map(({ tutor, items }) => <div key={tutor.id} className="hw-tutor-group">
           <p className="hw-meta">Репетитор: {tutor.name}</p>
           <div className="hw-list">{items.map(item => <button className="card hw-row" key={item.id} onClick={() => setOpenId(item.id)}>
-            <div><h3>{item.title}</h3><p className="muted">{item.dueAt ? `Сдать до ${formatDate(item.dueAt)}` : `Выдано ${formatDate(item.assignedAt, false)}`}{item.attempts > 0 && ` · попыток: ${item.attempts}`}</p></div>
+            <div><h3>{item.title}</h3><p className="muted">{item.lesson && `Занятие ${formatDate(item.lesson.startsAt)} · `}{item.dueAt ? `Сдать до ${formatDate(item.dueAt)}` : `Выдано ${formatDate(item.assignedAt, false)}`}{item.attempts > 0 && ` · попыток: ${item.attempts}`}</p></div>
             <StatusBadge status={item.status} />
           </button>)}</div>
         </div>)}

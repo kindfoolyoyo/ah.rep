@@ -1,5 +1,5 @@
 // Модуль ДЗ: библиотека материалов репетитора, выдача ДЗ выбранным ученикам, попытки сдачи и проверка.
-// Схема разбита на файлы (multi-file schema): prisma.config.ts должен указывать на папку prisma/.
+// Схема разбита на файлы (multi-file schema): команды Prisma используют --schema prisma.
 // Связи на User и TutorStudent — из модулей Auth и Tutoring (см. _shared-stub.prisma).
 
 enum FileStatus {

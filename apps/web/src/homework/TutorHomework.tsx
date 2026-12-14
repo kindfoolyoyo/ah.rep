@@ -30,7 +30,7 @@ export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
         <div className="hw-actions"><Button onClick={() => setSending(material)}><Icon name="send" />Отправить</Button><Button variant="secondary" onClick={() => archive(material)}>Убрать</Button></div>
       </article>)}</div>}
     {adding && <NewMaterialDialog onClose={() => setAdding(false)} onCreated={material => { setAdding(false); reload(); notify(`Материал «${material.title}» добавлен.`) }} />}
-    {sending && <NewHomeworkDialog preselected={sending} onClose={() => setSending(null)} onCreated={hw => { setSending(null); notify(`ДЗ «${hw.title}» отправлено: ${hw.recipients.map(r => r.student.name).join(', ')}.`) }} />}
+    {sending && <NewHomeworkDialog preselected={sending} onClose={() => setSending(null)} onCreated={hw => { setSending(null); reload(); notify(`ДЗ «${hw.title}» отправлено: ${hw.recipients.map(r => r.student.name).join(', ')}.`) }} />}
   </section>
 }
 
@@ -94,6 +94,7 @@ export function NewHomeworkDialog({ lesson, preselected, onClose, onCreated }: {
       <label className="field">Что сделать<textarea name="instructions" rows={4} maxLength={10000} placeholder="Сделайте упражнения 1–5. Ответ пришлите файлом Word или фото тетради." /></label>
       {errors.instructions && <p className="form-error">{errors.instructions}</p>}
       <label className="field">Сдать до (необязательно)<input name="dueAt" type="datetime-local" /></label>
+      <small className="muted">Часовой пояс: {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
       {errors.dueAt && <p className="form-error">{errors.dueAt}</p>}
 
       <fieldset className="hw-choices"><legend>Материалы из библиотеки</legend>
