@@ -9,8 +9,8 @@ const titles: Record<string, [string, string, string]> = {
   '/role': ['Как вы будете использовать REP?', 'Выберите роль — интерфейс и сценарии будут разными.', '1/1'],
   '/tutor/about': ['Расскажите немного о себе', 'Это поможет настроить рабочее пространство.', '1/3'],
   '/tutor/schedule': ['Настройте базовые параметры', 'Можно изменить позже в настройках.', '2/3'],
-  '/tutor/student': ['Добавьте первого ученика', 'После этого можно сразу назначить занятие и отправить приглашение.', '3/3'],
-  '/student/invite': ['Вас приглашает преподаватель', '', '1/3'],
+  '/tutor/student': ['Добавьте первого ученика', 'Отправьте ученику персональную ссылку.', '3/3'],
+  '/student/invite': ['Мои репетиторы', '', '1/3'],
   '/student/goal': ['Какая у вас цель?', 'Можно выбрать один вариант.', '2/3'],
   '/student/preferences': ['Что помогает вам учиться?', 'Выберите несколько — это можно поменять позже.', '3/3'],
 }
@@ -40,14 +40,12 @@ export default function Onboarding({ route, go, profile, update }: { route: Rout
         <div className="wizard-actions"><Button type="submit">Продолжить</Button><Button variant="secondary" onClick={() => go('/tutor/student')}>Настроить позже</Button></div>
       </form>}
 
-      {route === '/tutor/student' && <form className="wizard-content add-student-form" onSubmit={event => submit(event, '/tutor/home')}>
-        <label className="field">Имя ученика<input value={profile.student} onChange={event => update({ student: event.target.value })} placeholder="Анна" required maxLength={80} /></label>
-        <label className="field">Предмет<input value={profile.subject} onChange={event => update({ subject: event.target.value })} placeholder="Английский" maxLength={100} required /></label>
-        <label className="field">Уровень (необязательно)<input value={profile.level} onChange={event => update({ level: event.target.value })} placeholder="B1" maxLength={30} /></label>
-        <div className="wizard-actions"><Button type="submit">Добавить ученика</Button><Button variant="secondary" onClick={() => go('/tutor/home')}>Сделаю позже</Button></div>
-      </form>}
+      {route === '/tutor/student' && <section className="wizard-content">
+        <p>Создайте одноразовую ссылку в кабинете. Ученик появится в списке после подтверждения почты и принятия приглашения.</p>
+        <div className="wizard-actions"><Button onClick={() => { location.hash = '/connections' }}>Пригласить ученика</Button><Button variant="secondary" onClick={() => go('/tutor/home')}>Посмотреть демоверсию</Button></div>
+      </section>}
 
-      {route === '/student/invite' && <article className="invite-card card"><h2>{profile.name || 'Мария'} Иванова</h2><p>{profile.subject || 'Английский'} язык</p><p className="invite-date">Следующее занятие: 22 октября · 17:00</p><Button onClick={() => go('/student/goal')}>Присоединиться</Button></article>}
+      {route === '/student/invite' && <article className="invite-card card"><h2>Откройте ссылку от репетитора</h2><p>Чтобы увидеть уже подключённых репетиторов, войдите по почте.</p><Button onClick={() => { location.hash = '/connections/student' }}>Войти</Button><Button variant="text" onClick={() => go('/student/goal')}>Посмотреть демоверсию</Button></article>}
 
       {route === '/student/goal' && <form className="wizard-content goal-form" onSubmit={event => { event.preventDefault(); if (!profile.goal) { setError('Выберите вашу цель.'); return } go('/student/preferences') }}>
         <div className="goal-options" role="radiogroup" aria-label="Ваша цель">{goals.map(goal => <label className="goal-option card" key={goal}><input type="radio" name="goal" value={goal} checked={profile.goal === goal} onChange={() => { update({ goal }); setError('') }} /><span>{goal}</span></label>)}</div>

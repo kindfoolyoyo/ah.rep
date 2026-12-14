@@ -18,6 +18,10 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  issuedInvites Invite[] @relation("Issuer")
+  acceptedInvites Invite[] @relation("Recipient")
+  sessions Session[]
+
   asTutor   TutorStudent[] @relation("TutorLinks")
   asStudent TutorStudent[] @relation("StudentLinks")
 

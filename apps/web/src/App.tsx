@@ -1,3 +1,4 @@
+import Connections from './Connections'
 import { useEffect, useReducer, useState } from 'react'
 import Landing from './Landing'
 import Onboarding from './Onboarding'
@@ -10,6 +11,19 @@ import type { Route } from './demo'
 const workspaceRoutes: Route[] = ['/tutor/home', '/tutor/materials', '/tutor/homework', '/student/home', '/student/homework', '/student/practice']
 
 export default function App() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const sync = () => setHash(location.hash)
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  if (/^#\/connections(\/(student|tutor))?$/.test(hash) || hash.startsWith('#/invite/')) {
+    return <Connections key={hash} token={hash.startsWith('#/invite/') ? hash.slice(9) : ''} student={hash === '#/connections/student'} />
+  }
+  return <DemoApp />
+}
+
+function DemoApp() {
   const [route, setRoute] = useState(() => readRoute(window.location.hash))
   const [loaded] = useState(() => loadData())
   const [data, dispatch] = useReducer(reducer, loaded.data)

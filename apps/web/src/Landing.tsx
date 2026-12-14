@@ -19,7 +19,7 @@ const steps = {
   student: ['Присоединиться', 'Открыть занятие', 'Посмотреть материалы', 'Выполнить ДЗ', 'Увидеть прогресс'],
 }
 
-function MobileMenu({ onClose, onSection, go, login }: { onClose: () => void; onSection: (id: string) => void; go: (route: Route) => void; login: () => void }) {
+function MobileMenu({ onClose, onSection, login }: { onClose: () => void; onSection: (id: string) => void; login: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const menu = ref.current!
@@ -32,7 +32,7 @@ function MobileMenu({ onClose, onSection, go, login }: { onClose: () => void; on
     <div className="mobile-menu-panel">
       <Logo onClick={() => { onClose(); onSection('top') }} />
       <nav aria-label="Навигация по сайту">{navigation.map(([label, id]) => <button key={id} onClick={() => { onClose(); onSection(id) }}>{label}</button>)}</nav>
-      <div className="mobile-menu-account"><button onClick={() => { onClose(); login() }}>Войти</button><Button onClick={() => go('/role')}>Регистрация</Button></div>
+      <div className="mobile-menu-account"><button onClick={() => { onClose(); login() }}>Войти</button><Button onClick={() => location.hash = '/connections'}>Регистрация</Button></div>
       <button className="mobile-menu-bottom" onClick={onClose}>Закрыть меню</button>
     </div>
     <button className="icon-button mobile-menu-close" onClick={onClose} aria-label="Закрыть меню">×</button>
@@ -42,7 +42,7 @@ function MobileMenu({ onClose, onSection, go, login }: { onClose: () => void; on
 export default function Landing({ go }: { go: (route: Route) => void }) {
   const [menu, setMenu] = useState(false)
   const [dialog, setDialog] = useState<string | null>(null)
-  const start = (role: Role) => go(role === 'tutor' ? '/tutor/about' : '/student/invite')
+  const start = (role: Role) => { location.hash = '/connections/' + role }
   const section = (id: string) => {
     if (id === 'faq' || (id === 'how' && window.innerWidth <= 760)) { setDialog(id); return }
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
@@ -51,7 +51,7 @@ export default function Landing({ go }: { go: (route: Route) => void }) {
     <header className="landing-header">
       <Logo onClick={() => section('top')} />
       <nav className="desktop-navigation" aria-label="Навигация по сайту">{navigation.filter(([, id]) => id !== 'how').map(([label, id]) => <button key={id} onClick={() => section(id)}>{label}</button>)}</nav>
-      <div className="landing-account"><Button variant="secondary" onClick={() => setDialog('login')}>Войти</Button><Button onClick={() => go('/role')}>Регистрация</Button></div>
+      <div className="landing-account"><Button variant="secondary" onClick={() => setDialog('login')}>Войти</Button><Button onClick={() => location.hash = '/connections'}>Регистрация</Button></div>
       <button className="icon-button hamburger" aria-label="Открыть меню" onClick={() => setMenu(true)}>☰</button>
     </header>
 
@@ -86,11 +86,11 @@ export default function Landing({ go }: { go: (route: Route) => void }) {
       <section className="how-section desktop-copy" id="how" aria-labelledby="how-title"><h2 id="how-title">Как это работает</h2>{(['tutor', 'student'] as const).map(role => <div className="how-group" key={role}><h3>{role === 'tutor' ? 'Репетитор' : 'Ученик'}</h3><ol className="steps">{steps[role].map((step, i) => <li className="card" key={step}><span>{i + 1}</span>{step}</li>)}</ol></div>)}</section>
     </main>
 
-    <footer className="landing-footer"><Logo onClick={() => section('top')} /><nav aria-label="Навигация внизу страницы"><button className="desktop-copy" onClick={() => section('top')}>О проекте</button><button className="desktop-copy" onClick={() => section('tutors')}>Для репетиторов</button><button className="desktop-copy" onClick={() => section('students')}>Для учеников</button><button onClick={() => setDialog('faq')}>FAQ</button></nav><div><button onClick={() => setDialog('login')}>Войти</button><button onClick={() => go('/role')}>Регистрация</button></div></footer>
+    <footer className="landing-footer"><Logo onClick={() => section('top')} /><nav aria-label="Навигация внизу страницы"><button className="desktop-copy" onClick={() => section('top')}>О проекте</button><button className="desktop-copy" onClick={() => section('tutors')}>Для репетиторов</button><button className="desktop-copy" onClick={() => section('students')}>Для учеников</button><button onClick={() => setDialog('faq')}>FAQ</button></nav><div><button onClick={() => setDialog('login')}>Войти</button><button onClick={() => location.hash = '/connections'}>Регистрация</button></div></footer>
 
-    {menu && <MobileMenu go={go} onClose={() => setMenu(false)} onSection={section} login={() => setDialog('login')} />}
+    {menu && <MobileMenu onClose={() => setMenu(false)} onSection={section} login={() => setDialog('login')} />}
     {dialog && <Dialog title={dialog === 'login' ? 'Войти в REP' : dialog === 'faq' ? 'Частые вопросы' : dialog === 'how' ? 'Как это работает' : dialog === 'tutors' ? 'Для репетиторов' : 'Для учеников'} onClose={() => setDialog(null)}>
-      {dialog === 'login' ? <><p className="muted">Выберите кабинет для просмотра.</p><div className="dialog-actions"><Button onClick={() => go('/tutor/home')}>Я репетитор</Button><Button variant="secondary" onClick={() => go('/student/home')}>Я ученик</Button></div></> : dialog === 'faq' ? <div className="faq"><details open><summary>Как присоединиться к преподавателю?</summary><p>Откройте приглашение преподавателя и нажмите «Присоединиться».</p></details><details><summary>Где искать материалы и задания?</summary><p>Они находятся в вашем кабинете, в разделах «Материалы» и «Задания».</p></details><details><summary>Как начать пользоваться REP?</summary><p>Выберите свою роль и пройдите несколько коротких шагов.</p></details></div> : dialog === 'how' ? <>{(['tutor', 'student'] as const).map(role => <div key={role}><h3>{role === 'tutor' ? 'Репетитор' : 'Ученик'}</h3><ol className="dialog-list">{steps[role].map(item => <li key={item}>{item}</li>)}</ol></div>)}</> : <><ul className="dialog-list">{(dialog === 'tutors' ? tutorBenefits : studentBenefits).map(item => <li key={item}>{item}</li>)}</ul><Button onClick={() => start(dialog === 'tutors' ? 'tutor' : 'student')}>Начать</Button></>}
+      {dialog === 'login' ? <><Button onClick={() => { location.hash = '/connections' }}>Войти по почте</Button><p className="muted">Или посмотрите демоверсию без входа.</p><div className="dialog-actions"><Button onClick={() => go('/tutor/home')}>Я репетитор</Button><Button variant="secondary" onClick={() => go('/student/home')}>Я ученик</Button></div></> : dialog === 'faq' ? <div className="faq"><details open><summary>Как присоединиться к преподавателю?</summary><p>Откройте приглашение преподавателя и нажмите «Присоединиться».</p></details><details><summary>Где искать материалы и задания?</summary><p>Они находятся в вашем кабинете, в разделах «Материалы» и «Задания».</p></details><details><summary>Как начать пользоваться REP?</summary><p>Выберите свою роль и пройдите несколько коротких шагов.</p></details></div> : dialog === 'how' ? <>{(['tutor', 'student'] as const).map(role => <div key={role}><h3>{role === 'tutor' ? 'Репетитор' : 'Ученик'}</h3><ol className="dialog-list">{steps[role].map(item => <li key={item}>{item}</li>)}</ol></div>)}</> : <><ul className="dialog-list">{(dialog === 'tutors' ? tutorBenefits : studentBenefits).map(item => <li key={item}>{item}</li>)}</ul><Button onClick={() => start(dialog === 'tutors' ? 'tutor' : 'student')}>Начать</Button></>}
     </Dialog>}
   </div>
 }

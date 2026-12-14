@@ -1,0 +1,23 @@
+model Invite {
+  id         String    @id @default(uuid())
+  tokenHash  String    @unique
+  tutorId    String
+  tutor      User      @relation("Issuer", fields: [tutorId], references: [id])
+  studentId  String?
+  student    User?     @relation("Recipient", fields: [studentId], references: [id])
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  acceptedAt DateTime?
+
+  @@index([tutorId, createdAt])
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId])
+}
