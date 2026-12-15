@@ -22,8 +22,9 @@ async function api<T>(path: string, body?: object): Promise<T> {
   return data
 }
 
-export default function Connections({ token, student, schedule }: { token: string; student: boolean; schedule?: boolean }) {
-  const [tab, setTab] = useState(schedule ? 'Занятия' : 'Контакты')
+export default function Connections({ token, student, schedule, homework }: { token: string; student: boolean; schedule?: boolean; homework?: boolean }) {
+  const initialTab = schedule ? 'Занятия' : homework ? 'Домашние задания' : 'Контакты'
+  const [tab, setTab] = useState(initialTab)
   const [account, setAccount] = useState<Dashboard | null>()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
@@ -43,7 +44,7 @@ export default function Connections({ token, student, schedule }: { token: strin
     try { await action() }
     catch (e) {
       if (e instanceof SignInRequired) {
-        setTab('Контакты'); setAccount(null); setPreview(undefined); setIssued(undefined); setSent(false); setCode('')
+        setTab(initialTab); setAccount(null); setPreview(undefined); setIssued(undefined); setSent(false); setCode('')
       } else setError(e instanceof Error ? e.message : 'Повторите попытку.')
     } finally { setBusy(false) }
   }
@@ -61,7 +62,7 @@ export default function Connections({ token, student, schedule }: { token: strin
   return <main className={account && !token && tab !== 'Контакты' ? 'connections study' : 'connections'}>
     <header><Logo onClick={() => { location.hash = '/' }} />
       {account && <Button variant="text" disabled={busy} onClick={() => run(async () => {
-        await api('auth/logout', {}); setTab('Контакты'); setAccount(null); setPreview(undefined); setIssued(undefined)
+        await api('auth/logout', {}); setTab(initialTab); setAccount(null); setPreview(undefined); setIssued(undefined)
         setSent(false); setCode(''); setPassword(''); setByPassword(false); setEmail(''); setName('')
       })}>Выйти</Button>}
     </header>
@@ -108,10 +109,11 @@ export default function Connections({ token, student, schedule }: { token: strin
     {account && <>
       <p className="muted">{account.me.displayName} · {tutor ? 'Репетитор' : 'Ученик'}</p>
       {!token && <nav aria-label="Разделы кабинета" className="study-nav">
-        {(tutor ? ['Контакты', 'Занятия', 'Материалы', 'Домашние задания'] : ['Контакты', 'Занятия', 'Домашние задания']).map(label =>
+        {[...(tutor ? ['Контакты', 'Занятия', 'Материалы', 'Домашние задания'] : ['Контакты', 'Занятия', 'Домашние задания']), 'Уведомления'].map(label =>
           <Button key={label} aria-pressed={tab === label} variant={tab === label ? 'primary' : 'secondary'}
             onClick={() => { setTab(label); setNotice(''); setError('') }}>{label}</Button>)}
       </nav>}
+      {!token && tab === 'Уведомления' && <Inbox open={setTab} />}
       {!token && tab === 'Занятия' && <Lessons tutor={tutor} people={account.people} notify={setNotice} />}
       {!token && tab === 'Материалы' && tutor && <TutorMaterials notify={setNotice} />}
       {!token && tab === 'Домашние задания' && (tutor ? <TutorHomework notify={setNotice} /> : <StudentHomework notify={setNotice} />)}
@@ -159,4 +161,44 @@ export default function Connections({ token, student, schedule }: { token: strin
     {account === undefined && error && <Button onClick={() => run(refresh)}>Повторить</Button>}
     {notice && <p role="status">{notice}</p>}
   </main>
+}
+
+type InboxItem = { id: string; createdAt: string; title: string; section: 'lessons' | 'homework' }
+
+function Inbox({ open }: { open: (tab: string) => void }) {
+  const [items, setItems] = useState<InboxItem[]>()
+  const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    let current = true
+    let timer: number
+    async function load() {
+      try {
+        const rows = await api<InboxItem[]>('notifications')
+        if (current) { setItems(rows); setError('') }
+      } catch {
+        if (current) { setItems(undefined); setError('Не удалось загрузить уведомления.') }
+      } finally {
+        if (current) timer = window.setTimeout(load, 30000)
+      }
+    }
+    void load()
+    return () => { current = false; clearTimeout(timer) }
+  }, [refresh])
+
+  return <section className="card">
+    <div className="connection-row">
+      <h1>Уведомления</h1>
+      <Button variant="text" onClick={() => setRefresh(n => n + 1)}>Обновить</Button>
+    </div>
+    {error ? <p role="alert">{error}</p> : !items ? <p>Загружаем…</p> : !items.length ?
+      <p className="muted">Здесь появятся новости о занятиях и домашних заданиях.</p> :
+      items.map(item => {
+        const label = item.section === 'lessons' ? 'Занятия' : 'Домашние задания'
+        return <article className="connection-row" key={item.id}>
+          <div><strong>{item.title}</strong><p className="muted"><time dateTime={item.createdAt}>{date(item.createdAt)}</time></p></div>
+          <Button variant="secondary" onClick={() => open(label)}>Открыть · {label}</Button>
+        </article>
+      })}
+  </section>
 }

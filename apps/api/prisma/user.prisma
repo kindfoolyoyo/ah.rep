@@ -19,6 +19,7 @@ model User {
   issuedInvites Invite[] @relation("Issuer")
   acceptedInvites Invite[] @relation("Recipient")
   sessions Session[]
+  notifications NotificationDelivery[]
 
   asTutor   TutorStudent[] @relation("TutorLinks")
   asStudent TutorStudent[] @relation("StudentLinks")

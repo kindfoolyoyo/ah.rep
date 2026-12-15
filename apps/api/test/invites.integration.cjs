@@ -9,6 +9,8 @@ const { DatabaseService } = require('../dist/database/database.service')
 test('invitations across independent sessions', async t => {
   assert.equal(process.env.LOCAL_MAILPIT, '1')
   assert.notEqual(process.env.NODE_ENV, 'production')
+  process.env.NODE_ENV = 'test' // Drive the worker explicitly during failure and restart tests.
+  const { NotificationWorker } = require('../dist/notifications/worker')
   async function start() {
     const instance = await NestFactory.create(AppModule, { logger: ['error'] })
     instance.setGlobalPrefix('api')
@@ -33,7 +35,7 @@ test('invitations across independent sessions', async t => {
     await call('', 'auth/code', { email })
     const mailbox = 'http://127.0.0.1:8025/api/v1/'
     const list = await (await fetch(mailbox + 'messages')).json()
-    const msg = list.messages.find(m => m.To.some(to => to.Address === email))
+    const msg = list.messages.find(m => m.Subject === 'Код входа в REP' && m.To.some(to => to.Address === email))
     assert.ok(msg)
     const mail = await (await fetch(mailbox + 'message/' + msg.ID)).json()
     const code = mail.Text.match(/[0-9]{8}/)[0]
@@ -228,6 +230,10 @@ test('invitations across independent sessions', async t => {
       assert.equal(moved.meetingUrl, slot.meetingUrl)
       await call(winner.cookie, path + '/cancel', { version: 0 }, 409)
       await call(winner.cookie, path + '/cancel', { version: moved.version })
+      const events = await db.notificationDelivery.findMany({
+        where: { recipientId: student.id, eventKey: { in: ['SCHEDULED:' + id, 'RESCHEDULED:' + id + ':1', 'CANCELLED:' + id] } },
+      })
+      assert.equal(events.length, 3)
       for (const actor of [winner, again]) {
         const row = (await list(actor)).find(item => item.id === id)
         assert.equal(row.status, 'CANCELLED')
@@ -244,6 +250,8 @@ test('invitations across independent sessions', async t => {
     const task = { subject: 'Физика', title: 'Задачи', instructions: 'Решить', studentIds: [student.id, other.id] }
     await call(tutor.cookie, 'tutor/homework', task, 400)
     const result = (await call(second.cookie, 'tutor/homework', task)).data
+    const notices = await db.notificationDelivery.findMany({ where: { eventKey: 'ASSIGNED:' + result.id } })
+    assert.deepEqual(notices.map(n => n.recipientId).sort(), [student.id, other.id].sort())
     assert.equal(result.lesson, null)
     assert.equal(result.recipients.length, 2)
     const inbox = (await call(other.cookie, 'student/homework')).data
@@ -332,9 +340,55 @@ test('invitations across independent sessions', async t => {
     assert.equal((await call(other.cookie, detail)).data.status, 'submitted')
     await call(second.cookie, review(b), { feedback: 'Теперь верно', grade: '5' }, 200)
 
+    await call(second.cookie, review(a), { feedback: 'Покажи ход решения' }, 200)
+    await call('', 'notifications', undefined, 401)
+    assert.deepEqual((await call(outsider.cookie, 'notifications')).data, [])
+    const inbox = (await call(other.cookie, 'notifications')).data
+    assert.equal(inbox.filter(n => n.title === 'Репетитор проверил ответ').length, 2)
+    assert.doesNotMatch(JSON.stringify(inbox), /Решение|Покажи ход|Теперь верно|eventKey/)
+    const submissions = await db.notificationDelivery.findMany({
+      where: { eventKey: { in: [a, b].map(row => 'SUBMITTED:' + row.id) } },
+    })
+    assert.deepEqual(submissions.map(n => n.recipientId), [second.id, second.id])
+    const reserve = (row, attempts) => db.notificationDelivery.update({
+      where: { recipientId_eventKey: { recipientId: other.id, eventKey: 'REVIEWED:' + row.id } },
+      data: { nextAttemptAt: new Date(0), attempts },
+    })
+    const recover = await reserve(a, 0)
+    const exhausted = await reserve(b, 3)
+    const job = id => app.get(DatabaseService).notificationDelivery.findUniqueOrThrow({ where: { id } })
+    const original = global.fetch
+    global.fetch = async () => new Response(null, { status: 503 })
+    try {
+      await app.get(NotificationWorker).poll()
+    } finally {
+      global.fetch = original
+    }
+    const pending = await job(recover.id)
+    assert.equal(pending.status, 'PENDING')
+    assert.equal(pending.attempts, 1)
+    assert.equal(pending.lastError, 'DELIVERY_FAILED')
+    assert.ok(pending.nextAttemptAt > new Date())
+    assert.equal((await job(exhausted.id)).status, 'FAILED')
+    assert.deepEqual((await call(other.cookie, 'notifications')).data, inbox)
+    await reserve(a, 1)
     await app.close()
     app = await start()
     base = (await app.getUrl()) + '/api/'
+    const worker = app.get(NotificationWorker)
+    await Promise.all([worker.poll(), worker.poll()])
+    const sent = await job(recover.id)
+    assert.equal(sent.status, 'SENT')
+    assert.equal(sent.attempts, 2)
+    assert.equal(sent.lastError, null)
+    assert.equal((await job(exhausted.id)).attempts, 4)
+    const mailbox = 'http://127.0.0.1:8025/api/v1/'
+    const list = await (await fetch(mailbox + 'messages?limit=100')).json()
+    const reviews = list.messages.filter(m => m.Subject === 'Репетитор проверил ответ · REP' && m.To.some(to => to.Address === other.email))
+    assert.equal(reviews.length, 1)
+    const mail = await (await fetch(mailbox + 'message/' + reviews[0].ID)).json()
+    assert.ok(mail.Text.includes('/#/connections/homework'))
+    assert.doesNotMatch(mail.Text, /Решение|Покажи ход|Теперь верно/)
     assert.equal((await call(other.cookie, submit, fileOnly)).data.id, b.id)
     const studentView = (await call(other.cookie, detail)).data
     const tutorView = (await call(second.cookie, readTutor)).data.recipients[0]

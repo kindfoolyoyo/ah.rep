@@ -1,0 +1,32 @@
+enum NotificationKind {
+  SCHEDULED
+  RESCHEDULED
+  CANCELLED
+  ASSIGNED
+  SUBMITTED
+  REVIEWED
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model NotificationDelivery {
+  id            String           @id @default(uuid())
+  recipientId   String
+  recipient     User             @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  kind          NotificationKind
+  eventKey      String
+  createdAt     DateTime         @default(now())
+  status        DeliveryStatus   @default(PENDING)
+  attempts      Int              @default(0)
+  nextAttemptAt DateTime         @default(now())
+  sentAt        DateTime?
+  lastError     String?
+
+  @@unique([recipientId, eventKey])
+  @@index([recipientId, createdAt])
+  @@index([status, nextAttemptAt])
+}
