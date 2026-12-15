@@ -1,5 +1,5 @@
 import { ApiError } from './types.ts'
-import type { HomeworkApi, LessonCard } from './types.ts'
+import type { HomeworkApi, LessonCard, Material } from './types.ts'
 
 // API работает под тем же origin по /api (§6, §11); сессия — в HttpOnly cookie.
 const BASE = '/api'
@@ -49,6 +49,8 @@ export const httpApi: HomeworkApi = {
 
 type Slot = { startsAt: string; durationMinutes: number; meetingUrl: string }
 export const lessonsApi = {
+  publish: (id: string, materialId: string) => request('/lessons/' + id + '/materials', { method: 'POST', body: json({ materialId }) }),
+  read: (id: string, materialId: string) => request<Material>('/lessons/' + id + '/materials/' + materialId),
   list: () => request<LessonCard[]>('/lessons'),
   create: (input: Slot & { studentId: string; subject: string }) =>
     request<{ id: string }>('/lessons', { method: 'POST', body: json(input) }),

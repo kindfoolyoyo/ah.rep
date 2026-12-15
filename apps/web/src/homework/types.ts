@@ -76,6 +76,7 @@ export interface HomeworkApi {
 }
 
 export type LessonCard = {
+  materials: Pick<Material, "id" | "title">[]
   durationMinutes: number; meetingUrl: string | null; version: number
   status: "PLANNED" | "COMPLETED" | "CANCELLED"; cancelledAt: string | null
   id: string; subject: string; startsAt: string

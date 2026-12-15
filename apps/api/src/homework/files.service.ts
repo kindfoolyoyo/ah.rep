@@ -66,7 +66,7 @@ export class FilesService {
   }
 
   /**
-   * Скачать можно свой файл, файл материала из ДЗ, выданного этому ученику,
+   * Скачать можно свой файл, файл материала урока или ДЗ, выданного этому ученику,
    * или файл сдачи, если ты её автор или репетитор этого ДЗ. Знание id доступа не даёт.
    */
   async openForDownload(user: AuthUser, fileId: string) {
@@ -79,7 +79,10 @@ export class FilesService {
           { ownerId: user.id },
           { materials: { some: { material: {
             publishedAt: { not: null },
-            homeworks: { some: { homework: { recipients: { some: { tutorStudent: activeStudent } } } } },
+            OR: [
+              { lessons: { some: { lesson: { tutorStudent: activeStudent } } } },
+              { homeworks: { some: { homework: { recipients: { some: { tutorStudent: activeStudent } } } } } },
+            ],
           } } } },
           { submissions: { some: { submission: { recipient: {
             tutorStudent: { status: 'ACTIVE' },
