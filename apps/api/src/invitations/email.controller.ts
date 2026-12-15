@@ -8,7 +8,7 @@ import { cookieName, digest, SameOrigin, VerifiedSession, secret, sessionHash } 
 
 const lifetime = 10 * 60_000
 const sessionAge = 7 * 86400000
-type Challenge = { hash: string; expires: number; attempts: number }
+type Challenge = { hash: string; expires: number; attempts: number; verifying?: boolean }
 function address(value: unknown) {
   if (typeof value !== 'string' || value.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value.trim())) {
     throw new BadRequestException('Проверьте адрес почты.')
@@ -128,22 +128,33 @@ export class EmailController {
     if (password !== undefined && !validPassword(password)) {
       throw new BadRequestException('Пароль должен содержать от 12 до 256 символов.')
     }
-    this.codes.delete(email)
-    const passwordHash = typeof password === 'string' ? await this.compute(() => hashPassword(password)) : undefined
-    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : ''
-    const role = body.role === 'TUTOR' ? 'TUTOR' : 'STUDENT'
+    if (challenge.verifying) throw new HttpException('Подтверждение уже выполняется.', 409)
     const token = secret()
-    await this.db.$transaction(async tx => {
-      const user = await tx.user.upsert({
-        where: { email },
-        create: { email, role, displayName: name || (role === 'TUTOR' ? 'Репетитор' : 'Ученик'), passwordHash: passwordHash ?? '!', emailVerifiedAt: new Date() },
-        update: { emailVerifiedAt: new Date(), ...(passwordHash ? { passwordHash } : {}) },
+    // Reserve this exact challenge until the transaction commits. A busy hash
+    // worker must not consume a valid code or restore an older, replaced code.
+    challenge.verifying = true
+    try {
+      const passwordHash = typeof password === 'string' ? await this.compute(() => hashPassword(password)) : undefined
+      if (this.codes.get(email) !== challenge || challenge.expires <= Date.now()) {
+        throw new BadRequestException('Запросите новый код.')
+      }
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : ''
+      const role = body.role === 'TUTOR' ? 'TUTOR' : 'STUDENT'
+      await this.db.$transaction(async tx => {
+        const user = await tx.user.upsert({
+          where: { email },
+          create: { email, role, displayName: name || (role === 'TUTOR' ? 'Репетитор' : 'Ученик'), passwordHash: passwordHash ?? '!', emailVerifiedAt: new Date() },
+          update: { emailVerifiedAt: new Date(), ...(passwordHash ? { passwordHash } : {}) },
+        })
+        await tx.session.deleteMany({
+          where: { userId: user.id, ...(passwordHash ? {} : { expiresAt: { lte: new Date() } }) },
+        })
+        await tx.session.create({ data: { userId: user.id, tokenHash: digest(token), expiresAt: new Date(Date.now() + sessionAge) } })
       })
-      await tx.session.deleteMany({
-        where: { userId: user.id, ...(passwordHash ? {} : { expiresAt: { lte: new Date() } }) },
-      })
-      await tx.session.create({ data: { userId: user.id, tokenHash: digest(token), expiresAt: new Date(Date.now() + sessionAge) } })
-    })
+      if (this.codes.get(email) === challenge) this.codes.delete(email)
+    } finally {
+      challenge.verifying = false
+    }
     this.setCookie(res, token)
     return { verified: true }
   }

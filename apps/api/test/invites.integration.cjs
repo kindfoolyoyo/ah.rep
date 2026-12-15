@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 const { randomUUID, createHash } = require('node:crypto')
 const { NestFactory } = require('@nestjs/core')
 const { AppModule } = require('../dist/app.module')
+const { EmailController } = require('../dist/invitations/email.controller')
 const { DatabaseService } = require('../dist/database/database.service')
 
 test('invitations across independent sessions', async t => {
@@ -25,14 +26,17 @@ test('invitations across independent sessions', async t => {
     if (expected) assert.equal(res.status, expected, path + ' ' + (data.message ?? ''))
     return { data, status: res.status, cookie: res.headers.get('set-cookie')?.split(';')[0] }
   }
-  async function login(name, role, email = randomUUID() + '@example.test', password) {
+  async function requestCode(email) {
     await call('', 'auth/code', { email })
     const mailbox = 'http://127.0.0.1:8025/api/v1/'
     const list = await (await fetch(mailbox + 'messages')).json()
     const msg = list.messages.find(m => m.To.some(to => to.Address === email))
     assert.ok(msg)
     const mail = await (await fetch(mailbox + 'message/' + msg.ID)).json()
-    const code = mail.Text.match(/[0-9]{8}/)[0]
+    return mail.Text.match(/[0-9]{8}/)[0]
+  }
+  async function login(name, role, email = randomUUID() + '@example.test', password) {
+    const code = await requestCode(email)
     const { cookie } = await call('', 'auth/verify', { email, name, role, code, password })
     await call('', 'auth/verify', { email, code }, 400)
     const { me } = (await call(cookie, 'relationships')).data
@@ -128,5 +132,23 @@ test('invitations across independent sessions', async t => {
     const fresh = await call('', 'auth/login', { email, password: replacement })
     await call(fresh.cookie, 'auth/logout', {})
     await call(fresh.cookie, 'auth/me', undefined, 401)
+  })
+  await t.test('busy password workers leave the code usable exactly once', async () => {
+    const email = randomUUID() + '@example.test'
+    const body = { email, code: await requestCode(email), password: randomUUID(), role: 'STUDENT' }
+    const controller = app.get(EmailController)
+    let release
+    const blocked = new Promise(resolve => { release = resolve })
+    const workers = Array.from({ length: 3 }, () => controller.compute(() => blocked))
+    try {
+      await call('', 'auth/verify', body, 503)
+    } finally {
+      release()
+      await Promise.all(workers)
+    }
+    const results = await Promise.all([call('', 'auth/verify', body, 0), call('', 'auth/verify', body, 0)])
+    assert.equal(results.filter(r => r.status === 201).length, 1)
+    assert.ok(results.some(r => r.status === 409 || r.status === 400))
+    await call('', 'auth/verify', body, 400)
   })
 })
