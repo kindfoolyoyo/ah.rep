@@ -70,8 +70,7 @@ function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => v
     if (!dirty) { setProblem('Напишите ответ или приложите файл.'); return }
     setBusy(true); setProblem('')
     try {
-      const fileIds = await uploadAll(files, api)
-      await send(hw.id, body, fileIds)
+      await send(hw.id, body, files, () => uploadAll(files, api))
       setBody(''); setFiles([])
       onSent()
     } catch (failure) { setProblem(errorText(failure)) } finally { setBusy(false) }

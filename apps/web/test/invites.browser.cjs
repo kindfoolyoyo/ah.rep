@@ -100,8 +100,21 @@ test('a tutor shares a link and a student accepts it after email verification', 
     await click(student, 'Отправить ответ')
     await student.getByText('Напишите ответ или приложите файл.', { exact: true }).waitFor()
     const answer = student.getByLabel(/Ответ текстом/)
+    // The API commits the attempt but the connection drops before the client sees it.
+    await student.route('**/api/student/homework/*/submissions', async route => {
+      const result = await route.fetch()
+      assert.equal(result.status(), 201)
+      await route.abort()
+    }, { times: 1 })
     await answer.fill('Попытка с ошибкой')
     await click(student, 'Отправить ответ')
+    await student.getByText(/Нет связи с сервером/).waitFor()
+    student.once('dialog', dialog => dialog.accept())
+    await student.reload()
+    await openTask(student)
+    await answer.fill('Попытка с ошибкой')
+    await click(student, 'Отправить ответ')
+    await student.getByText('Ответ отправлен репетитору.', { exact: true }).waitFor()
     await student.getByText('Попытка с ошибкой', { exact: true }).waitFor()
     await openTask(tutor)
     const review = async (n, text) => {
