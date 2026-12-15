@@ -1,0 +1,25 @@
+[Unit]
+Description=REP pilot API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rep
+Group=rep
+WorkingDirectory=/opt/rep/current/apps/api
+EnvironmentFile=/etc/rep/api.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=on-failure
+RestartSec=5
+StateDirectory=rep
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

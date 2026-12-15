@@ -1,0 +1,7 @@
+[Unit]
+Description=Check REP every minute
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=60s
+[Install]
+WantedBy=timers.target

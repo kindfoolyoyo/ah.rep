@@ -15,7 +15,7 @@ export class NotificationWorker implements OnModuleInit, OnModuleDestroy {
   private running?: Promise<void>
 
   onModuleInit() {
-    if (!process.env.WEB_ORIGIN || process.env.NODE_ENV === 'test') return
+    if (process.env.REP_RESTORE_CHECK === '1' || !process.env.WEB_ORIGIN || process.env.NODE_ENV === 'test') return
     this.timer = setInterval(() => {
       if (!this.running) this.running = this.poll()
         .catch(() => this.logger.error('Не удалось обработать очередь уведомлений'))

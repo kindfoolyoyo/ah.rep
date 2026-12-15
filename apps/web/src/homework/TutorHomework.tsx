@@ -26,8 +26,8 @@ export function TutorMaterials({ notify, ai }: { ai?: boolean; notify: (text: st
     <div className="hw-heading"><h1>Материалы</h1><Button onClick={() => setAdding(true)}><Icon name="plus" />Материал</Button></div>
     <p className="muted hw-lead">Черновики видны только вам. Чтобы опубликовать материал, откройте «Занятия» и выберите урок.</p>
     {ai && <AiDraft saved={() => { reload(); notify("Материал сохранён. Опубликовать его можно в занятии.") }} />}
-    <Button variant="text" onClick={() => setLocal(loadData())}>Импортировать текст с устройства</Button>
-    {local && <Dialog title="Локальные материалы REP" onClose={() => setLocal(undefined)}>
+    {import.meta.env.DEV && <Button variant="text" onClick={() => setLocal(loadData())}>Импортировать текст с устройства</Button>}
+    {import.meta.env.DEV && local && <Dialog title="Локальные материалы REP" onClose={() => setLocal(undefined)}>
       <p>Выберите текст из демоверсии. Он попадёт в библиотеку только после сохранения.</p>
       {local.error || local.data.materials.map(m => <Button key={m.id} variant="secondary" onClick={() => {
         setSource(m); setLocal(undefined); setAdding(true)

@@ -27,7 +27,8 @@ export default function App() {
   if (/^#\/connections(\/(student|tutor))?$/.test(hash) || hash.startsWith('#/invite/')) {
     return <Connections key={hash} token={hash.startsWith('#/invite/') ? hash.slice(9) : ''} student={hash === '#/connections/student'} />
   }
-  return <DemoApp />
+  if (import.meta.env.DEV) return <DemoApp />
+  return <Connections key={hash} token="" student={false} />
 }
 
 function DemoApp() {
