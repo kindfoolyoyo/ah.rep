@@ -52,6 +52,9 @@ jobs:
         run: pnpm exec prisma migrate diff --from-schema-datasource prisma --to-schema-datamodel prisma --exit-code
       - run: pnpm build
       - run: pnpm test
+      - name: Verify pilot metrics on synthetic pairs
+        working-directory: apps/api
+        run: node --test test/pilot.integration.cjs
       - name: Verify attachment storage and permissions
         working-directory: apps/api
         run: node --test test/files.integration.cjs

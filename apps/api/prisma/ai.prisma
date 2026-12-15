@@ -9,6 +9,8 @@ enum AiState {
 }
 
 model AiRequest {
+  generatedAt     DateTime?
+  edited          Boolean  @default(false)
   id              String   @id @default(uuid())
   tutorId         String
   tutor           User     @relation(fields: [tutorId], references: [id], onDelete: Cascade)
