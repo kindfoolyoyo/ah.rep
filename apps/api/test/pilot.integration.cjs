@@ -35,7 +35,7 @@ test('pilot counts distinct lessons, mature pairs, edited publications and first
       const task = await issue(first, 6)
       if (join === 1) {
         for (const attemptNumber of [1, 2]) {
-          await tx.submission.create({ data: { recipientId: task.id, attemptNumber, body: 'Private', submittedAt: at(8 + attemptNumber) } })
+          await tx.submission.create({ data: { recipientId: task.id, clientRequestId: randomUUID(), attemptNumber, body: 'Private', submittedAt: at(8 + attemptNumber) } })
         }
         await issue(await plan(166), 168)
       } else await issue(first, 180)
