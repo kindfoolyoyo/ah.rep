@@ -51,6 +51,7 @@ export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
 
 function NewMaterialDialog({ source, onClose, onCreated }: { source?: Partial<Material>; onClose: () => void; onCreated: (material: Material) => void }) {
   const api = useHomeworkApi()
+  const [retained, setRetained] = useState(() => source?.files ?? [])
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -60,7 +61,7 @@ function NewMaterialDialog({ source, onClose, onCreated }: { source?: Partial<Ma
     const form = new FormData(event.currentTarget)
     setBusy(true); setProblem(''); setErrors({})
     try {
-      const fileIds = [...(source?.files ?? []).map(f => f.id), ...await uploadAll(files, api)]
+      const fileIds = [...retained.map(f => f.id), ...await uploadAll(files, api)]
       onCreated(await api.createMaterial({ title: String(form.get('title')), subject: String(form.get('subject')), body: String(form.get('body')), fileIds }))
     } catch (failure) { setErrors(fieldErrors(failure)); setProblem(errorText(failure)) } finally { setBusy(false) }
   }
@@ -70,8 +71,11 @@ function NewMaterialDialog({ source, onClose, onCreated }: { source?: Partial<Ma
       {errors.title && <p className="form-error">{errors.title}</p>}
       <label className="field">Предмет<input name="subject" defaultValue={source?.subject} required maxLength={100} placeholder="Английский" /></label>
       <label className="field">Описание (необязательно)<textarea name="body" defaultValue={source?.body ?? ''} rows={3} maxLength={10000} /></label>
-      {source?.files && <FileLinks files={source.files} />}
-      <FilePicker files={files} onChange={setFiles} />
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <legend>Вложения · {retained.length + files.length} из 10</legend>
+        <FileLinks files={retained} onRemove={id => setRetained(list => list.filter(file => file.id !== id))} />
+        <FilePicker files={files} onChange={setFiles} max={10 - retained.length} />
+      </fieldset>
       {problem && <p className="form-error" role="alert">{problem}</p>}
       <Button type="submit" disabled={busy}>{busy ? 'Загружаем…' : 'Добавить в библиотеку'}</Button>
     </form>

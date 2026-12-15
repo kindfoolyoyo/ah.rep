@@ -26,11 +26,12 @@ export function StatusBadge({ status }: { status: HomeworkStatus }) {
   return <span className={`hw-status hw-status--${status}`}>{statusLabels[status]}</span>
 }
 
-export function FileLinks({ files }: { files: StoredFile[] }) {
+export function FileLinks({ files, onRemove }: { files: StoredFile[]; onRemove?: (id: string) => void }) {
   const api = useHomeworkApi()
   if (files.length === 0) return null
   return <ul className="hw-files">{files.map(file => <li key={file.id}>
     <a href={api.downloadUrl(file)} download={file.name}><Icon name="download" />{file.name}</a><span className="muted">{formatSize(file.sizeBytes)}</span>
+    {onRemove && <button type="button" className="hw-remove" aria-label={`Убрать ${file.name} из копии`} onClick={() => onRemove(file.id)}>×</button>}
   </li>)}</ul>
 }
 
@@ -38,19 +39,20 @@ export function FileLinks({ files }: { files: StoredFile[] }) {
 export function FilePicker({ files, onChange, label = 'Файлы', max = 10 }: { files: File[]; onChange: (files: File[]) => void; label?: string; max?: number }) {
   const input = useRef<HTMLInputElement>(null)
   const [problem, setProblem] = useState('')
+  useEffect(() => { setProblem('') }, [max, files.length])
   const add = (list: FileList | null) => {
     const picked = [...(list ?? [])]
     const bad = picked.map(fileProblem).find(Boolean)
-    setProblem(bad ?? (files.length + picked.length > max ? `Можно приложить до ${max} файлов.` : ''))
-    if (!bad) onChange([...files, ...picked].slice(0, max))
+    setProblem(bad ?? (files.length + picked.length > max ? `Можно добавить ещё ${max - files.length} из выбранных файлов. Сократите выбор.` : ''))
+    if (!bad && files.length + picked.length <= max) onChange([...files, ...picked])
     if (input.current) input.current.value = ''
   }
   return <div className="field hw-picker">
     <span>{label}</span>
     <label className="hw-dropzone">
-      <input ref={input} type="file" multiple accept={ACCEPT} onChange={event => add(event.target.files)} />
+      <input ref={input} type="file" disabled={files.length >= max} multiple accept={ACCEPT} onChange={event => add(event.target.files)} />
       <span className="hw-dropzone-icon"><Icon name="upload" /></span>
-      <span><strong>Выберите файлы</strong><span className="muted">PDF, Word, PowerPoint, JPG, PNG · до 20 МБ</span></span>
+      <span><strong>{files.length >= max ? 'Достигнут лимит файлов' : 'Выберите файлы'}</strong><span className="muted">PDF, Word, PowerPoint, JPG, PNG · до 20 МБ</span></span>
     </label>
     {files.length > 0 && <ul className="hw-files">{files.map((file, i) => <li key={`${file.name}-${i}`}>
       <Icon name="file" />{file.name}<span className="muted">{formatSize(file.size)}</span>
