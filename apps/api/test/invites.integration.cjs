@@ -368,8 +368,11 @@ test('invitations across independent sessions', async t => {
     await call(fresh.cookie, 'auth/me', undefined, 401)
   })
   await t.test('two attempts, distinct reviews and private attachments survive an API restart', async () => {
+    const lesson = (await call(second.cookie, 'lessons', {
+      subject: 'Алгебра', studentId: other.id, startsAt: new Date(Date.now() + 120 * 86400000).toISOString(),
+    })).data
     const task = (await call(second.cookie, 'tutor/homework', {
-      subject: 'Алгебра', title: 'Вычисления', instructions: 'Покажите решение',
+      lessonId: lesson.id, subject: 'Алгебра', title: 'Вычисления', instructions: 'Покажите решение',
       studentIds: [other.id], clientRequestId: randomUUID(),
     })).data
     const detail = 'student/homework/' + task.recipients[0].id
@@ -469,5 +472,10 @@ test('invitations across independent sessions', async t => {
     const bytes = await fetch(base + download, { headers: { cookie: second.cookie } })
     assert.equal(bytes.status, 200)
     assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), png)
+    if (process.env.RESTORE_FIXTURE) {
+      require('node:fs').writeFileSync(process.env.RESTORE_FIXTURE, JSON.stringify({
+        cookie: other.cookie, detail, download, lesson: lesson.id, hash: createHash('sha256').update(png).digest('hex'),
+      }), { mode: 0o600, flag: 'wx' })
+    }
   })
 })

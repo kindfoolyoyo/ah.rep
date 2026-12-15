@@ -1,0 +1,8 @@
+[Unit]
+Description=REP API and PostgreSQL readiness via HTTPS
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/rep/api.env
+ExecStart=/usr/bin/curl --silent --fail --max-time 10 --output /dev/null ${WEB_ORIGIN}/api/health
+DynamicUser=true
+NoNewPrivileges=true
