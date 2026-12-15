@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.11.0",
   "scripts": {
-    "board": "cd whiteboard-go && WHITEBOARD_DEMO=1 go run ./cmd/server",
+    "board": "cd whiteboard-go && go run ./cmd/server",
     "test:board": "cd whiteboard-go && go test -race ./... && node --test web/render.test.mjs",
     "dev": "pnpm --filter @rep/web dev",
     "build": "pnpm db:generate && pnpm -r build",

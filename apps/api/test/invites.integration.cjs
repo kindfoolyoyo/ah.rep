@@ -138,6 +138,15 @@ test('invitations across independent sessions', async t => {
     await call(student.cookie, 'lessons', input, 403)
     await call(second.cookie, 'lessons', input, 404)
     const lesson = (await call(tutor.cookie, 'lessons', input)).data
+    const access = 'board-access/' + lesson.id
+    assert.deepEqual((await call(tutor.cookie, access)).data, { enabled: false })
+    process.env.WHITEBOARD_ENABLED = '1'
+    await call('', access, undefined, 401)
+    await call(second.cookie, access, undefined, 404)
+    await call(other.cookie, access, undefined, 404)
+    assert.equal((await call(tutor.cookie, access)).data.role, 'teacher')
+    assert.equal((await call(student.cookie, access + '?role=teacher')).data.role, 'student')
+    delete process.env.WHITEBOARD_ENABLED
     const material = { title: 'Памятка', subject: input.subject, body: 'Формула', fileIds: [] }
     const mine = (await call(tutor.cookie, 'materials', material)).data
     const foreign = (await call(second.cookie, 'materials', material)).data

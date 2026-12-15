@@ -17,6 +17,7 @@ import (
 )
 
 type Handlers struct {
+	REPOrigin      string
 	Hub            *hub.Hub
 	Secret         []byte
 	StaticDir      string
@@ -36,7 +37,7 @@ func (h *Handlers) ServeWS(w http.ResponseWriter, r *http.Request) {
 	boardID := r.URL.Query().Get("board")
 	tokenStr := r.URL.Query().Get("token")
 
-	claims, err := auth.Verify(tokenStr, h.Secret)
+	claims, err := h.authorize(r, boardID, tokenStr, true)
 	if err != nil {
 		http.Error(w, "unauthorized: "+err.Error(), http.StatusUnauthorized)
 		return

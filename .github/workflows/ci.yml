@@ -61,17 +61,27 @@ jobs:
           WEB_ORIGIN: http://127.0.0.1:5173
           LOCAL_MAILPIT: '1'
         run: node --test test/invites.integration.cjs
+      - name: Build and test lesson board
+        working-directory: whiteboard-go
+        run: |
+          go test -race ./...
+          node --test web/render.test.mjs
+          go build -o "$RUNNER_TEMP/board" ./cmd/server
       - name: Exercise invitations and homework in two Chrome contexts
         env:
           WEB_ORIGIN: http://127.0.0.1:5173
           LOCAL_MAILPIT: '1'
         run: |
+          export WHITEBOARD_ENABLED=1
+          STATIC_DIR=whiteboard-go/web DATA_DIR="$RUNNER_TEMP/boards" ALLOWED_ORIGINS="$WEB_ORIGIN" "$RUNNER_TEMP/board" &
+          board_pid=$!
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/healthz
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
           node apps/api/dist/main.js &
           api_pid=$!
           pnpm --filter @rep/web exec vite --host 127.0.0.1 --strictPort &
           web_pid=$!
-          trap 'kill "$api_pid" "$web_pid" || true' EXIT
+          trap 'kill "$api_pid" "$web_pid" "$board_pid" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$WEB_ORIGIN" > /dev/null
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node --test apps/web/test/invites.browser.cjs

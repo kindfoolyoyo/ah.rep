@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"whiteboard/internal/auth"
 	"whiteboard/internal/model"
 	"whiteboard/internal/store"
 )
@@ -79,8 +78,8 @@ func (h *Handlers) DemoSession(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) BoardSnapshots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	claims, err := auth.Verify(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), h.Secret)
 	board := r.PathValue("board")
+	claims, err := h.authorize(r, board, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), r.Method != http.MethodGet)
 	if err != nil || board == "" || claims.BoardID != board {
 		http.Error(w, "unauthorized", 401)
 		return

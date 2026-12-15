@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"log"
 	"net/http"
 	"os"
@@ -22,30 +20,6 @@ import (
 func main() {
 	port := getEnv("PORT", "8080")
 	dataDir := getEnv("DATA_DIR", ".data")
-	demo := os.Getenv("WHITEBOARD_DEMO") == "1"
-	secret := os.Getenv("WHITEBOARD_SECRET")
-	if secret == "" && demo {
-		if err := os.MkdirAll(dataDir, 0700); err != nil {
-			log.Fatal(err)
-		}
-		path := filepath.Join(dataDir, "secret")
-		data, err := os.ReadFile(path)
-		if os.IsNotExist(err) {
-			var key [32]byte
-			if _, err := rand.Read(key[:]); err != nil {
-				log.Fatal(err)
-			}
-			data = []byte(hex.EncodeToString(key[:]))
-			err = os.WriteFile(path, data, 0600)
-		}
-		if err != nil {
-			log.Fatal(err)
-		}
-		secret = string(data)
-	}
-	if secret == "" {
-		log.Fatal("whiteboard: переменная окружения WHITEBOARD_SECRET обязательна")
-	}
 	staticDir := getEnv("STATIC_DIR", "./web")
 	maxPeers := getEnvInt("MAX_PEERS_PER_ROOM", 2)
 	allowedOrigins := splitAndTrim(os.Getenv("ALLOWED_ORIGINS"))
@@ -55,12 +29,11 @@ func main() {
 
 	handlers := &api.Handlers{
 		Hub:            h,
-		Secret:         []byte(secret),
+		REPOrigin:      getEnv("REP_API_ORIGIN", "http://127.0.0.1:3000"),
 		StaticDir:      staticDir,
 		AllowedOrigins: allowedOrigins,
 		Store:          st,
 		DataDir:        dataDir,
-		Demo:           demo,
 	}
 
 	mux := http.NewServeMux()
@@ -68,16 +41,12 @@ func main() {
 	mux.HandleFunc("/b/", handlers.ServeBoardPage)
 	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir(staticDir))))
 	mux.HandleFunc("/healthz", handlers.Healthz)
-	mux.HandleFunc("POST /api/demo/session", handlers.DemoSession)
 	mux.HandleFunc("GET /api/boards/{board}/snapshots", handlers.BoardSnapshots)
 	mux.HandleFunc("POST /api/boards/{board}/snapshots", handlers.BoardSnapshots)
 	mux.HandleFunc("GET /api/boards/{board}/snapshots/{snapshot}", handlers.BoardSnapshots)
 	mux.HandleFunc("GET /api/boards/{board}/snapshots/{snapshot}/image", handlers.BoardSnapshots)
 	mux.HandleFunc("PUT /api/boards/{board}/snapshots/{snapshot}/image", handlers.BoardSnapshots)
-	address := ":" + port
-	if demo {
-		address = "127.0.0.1:" + port
-	}
+	address := getEnv("BOARD_HOST", "127.0.0.1") + ":" + port
 
 	srv := &http.Server{
 		Addr:              address,
