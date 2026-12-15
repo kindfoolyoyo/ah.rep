@@ -181,7 +181,12 @@ test('a tutor shares a link and a student accepts it after email verification', 
     await student.reload()
     await student.getByText('Запланировано', { exact: true }).waitFor()
     if (process.env.WHITEBOARD_ENABLED === '1') {
-      await t.test('REP board sync, reconnect, third account and immutable snapshot', async () => {
+      await t.test('REP board sync, reconnect, third account and immutable snapshot', async boardTest => {
+        boardTest.after(async () => {
+          for (const page of [student, tutor]) {
+            if (await page.getByRole('dialog').count()) await page.reload()
+          }
+        })
         await student.addInitScript(() => {
           window.WebSocket = class extends WebSocket {
             constructor(...args) {
@@ -220,6 +225,7 @@ test('a tutor shares a link and a student accepts it after email verification', 
         assert.equal(await denied(outsider), true)
         await outsider.close()
         async function draw(page, remote) {
+          await frame(page).locator('#toolPen').evaluate(button => button.click())
           const event = remote.waitForEvent('framereceived', { predicate: f => JSON.parse(f.payload).msg === 'element', timeout: 8000 })
           await frame(page).locator('#board').evaluate(canvas => {
             const rect = canvas.getBoundingClientRect()
