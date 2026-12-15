@@ -155,6 +155,13 @@ test('a tutor shares a link and a student accepts it after email verification', 
     await student.getByText('Повтори правило из пункта 2', { exact: true }).waitFor()
     await student.getByText('Верно', { exact: true }).waitFor()
   })
+  await t.test('network failure shows an error instead of demo assignments', async () => {
+    await student.route('**/api/student/homework', route => route.abort())
+    await click(student, 'Контакты')
+    await click(student, 'Домашние задания')
+    await student.getByText(/Нет связи с сервером/).waitFor()
+    assert.equal(await student.locator('.hw-row').count(), 0)
+  })
   await t.test('copy attachments share one limit and removing one leaves the source intact', async () => {
     await click(tutor, 'Материалы')
     await click(tutor, 'Материал')
@@ -177,12 +184,5 @@ test('a tutor shares a link and a student accepts it after email verification', 
     await card('Схема (копия)').getByText('replacement.png').waitFor()
     assert.equal(await card('Схема (копия)').getByText('original.png').count(), 0)
     await card('Схема').getByText('original.png').waitFor()
-  })
-  await t.test('network failure shows an error instead of demo assignments', async () => {
-    await student.route('**/api/student/homework', route => route.abort())
-    await click(student, 'Контакты')
-    await click(student, 'Домашние задания')
-    await student.getByText(/Нет связи с сервером/).waitFor()
-    assert.equal(await student.locator('.hw-row').count(), 0)
   })
 })
