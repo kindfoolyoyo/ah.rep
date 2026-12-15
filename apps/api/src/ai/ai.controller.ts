@@ -91,8 +91,10 @@ export class AiController {
         if (!saved) throw new NotFoundException()
         return { id: saved.materialId }
       }
+      const source = await tx.aiRequest.findUniqueOrThrow({ where: { id }, select: { topic: true, subject: true, result: true } })
+      const edited = title !== source.topic || subject !== source.subject || body !== source.result
       const material = await tx.material.create({ data: { title, subject, body, ownerTutorId: user.id }, select: { id: true } })
-      await tx.aiRequest.update({ where: { id }, data: { materialId: material.id } })
+      await tx.aiRequest.update({ where: { id }, data: { materialId: material.id, edited } })
       return material
     })
   }

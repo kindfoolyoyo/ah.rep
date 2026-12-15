@@ -56,6 +56,9 @@ export class MaterialsService {
     const row = await this.db.$transaction(async tx => {
       const fresh = await tx.material.updateMany({ where: { id, publishedAt: null }, data })
       if (fresh.count === 0) throw new ConflictException('Материал уже опубликован. Сделайте копию и редактируйте её.')
+      if (existing.title !== data.title || existing.subject !== data.subject || existing.body !== data.body) {
+        await tx.aiRequest.updateMany({ where: { tutorId, materialId: id, edited: false }, data: { edited: true } })
+      }
       await tx.materialFile.deleteMany({ where: { materialId: id } })
       await tx.materialFile.createMany({ data: fileIds.map((fileId, position) => ({ materialId: id, fileId, position })) })
       return tx.material.findUniqueOrThrow({ where: { id }, include: { files: fileView } })

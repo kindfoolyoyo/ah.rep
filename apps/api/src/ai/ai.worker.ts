@@ -77,7 +77,7 @@ export class AiWorker implements OnModuleInit, OnModuleDestroy {
     }
     await this.db.aiRequest.updateMany({
       where, data: result && result.length <= 10000 && !result.includes('\0')
-        ? { state: 'READY', result }
+        ? { state: 'READY', result, generatedAt: new Date() }
         : { state: response.status >= 500 || response.status === 408 ? 'UNKNOWN' : 'FAILED' },
     })
   }

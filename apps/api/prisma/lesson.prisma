@@ -1,4 +1,5 @@
 model Lesson {
+  createdAt      DateTime?    @default(now())
   id             String       @id @default(uuid())
   tutorStudentId String
   tutorStudent   TutorStudent @relation(fields: [tutorStudentId], references: [id])
