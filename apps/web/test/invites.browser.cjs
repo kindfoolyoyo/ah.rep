@@ -17,7 +17,7 @@ test('a tutor shares a link and a student accepts it after email verification', 
     await page.getByLabel('Код из письма').waitFor()
     const base = 'http://127.0.0.1:8025/api/v1/'
     const list = await (await fetch(base + 'messages')).json()
-    const msg = list.messages.find(m => m.To.some(to => to.Address === email))
+    const msg = list.messages.find(m => m.Subject === 'Код входа в REP' && m.To.some(to => to.Address === email))
     const mail = await (await fetch(base + 'message/' + msg.ID)).json()
     await page.getByLabel('Код из письма').fill(mail.Text.match(/[0-9]{8}/)[0])
     await click(page, 'Подтвердить почту')
@@ -193,6 +193,18 @@ test('a tutor shares a link and a student accepts it after email verification', 
       assert.equal(await page.getByRole('link', { name: /Открыть звонок/ }).count(), 0)
       await page.getByRole('link', { name: /К расписанию/ }).click()
     }
+  })
+  await t.test('notifications distinguish roles and link to the schedule', async () => {
+    await click(student, 'Уведомления')
+    await student.getByText('Занятие отменено', { exact: true }).waitFor()
+    assert.equal(await student.getByText('Репетитор проверил ответ', { exact: true }).count(), 2)
+    assert.equal(await student.getByText('Ученик отправил ответ').count(), 0)
+    await student.getByRole('button', { name: 'Открыть · Занятия' }).first().click()
+    await student.getByRole('heading', { name: 'История занятий' }).waitFor()
+    await click(tutor, 'Уведомления')
+    await tutor.getByText('Ученик отправил ответ').first().waitFor()
+    assert.equal(await tutor.getByText('Ученик отправил ответ').count(), 2)
+    assert.equal(await tutor.getByText('Репетитор проверил ответ').count(), 0)
   })
   await t.test('network failure shows an error instead of demo assignments', async () => {
     await student.route('**/api/student/homework', route => route.abort())

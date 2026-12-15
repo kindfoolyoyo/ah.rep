@@ -1,3 +1,4 @@
+import { enqueue } from '../notifications/events'
 import { allowedHosts, lessonUrl } from './lesson-links'
 import { fileView, materialView } from './materials.service'
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Param, NotFoundException, Post, UseGuards } from '@nestjs/common'
@@ -135,14 +136,18 @@ export class LessonsController {
         if (!existing || existing.status !== 'PLANNED' || existing.version !== input?.version) {
           throw new ConflictException('Расписание изменилось. Обновите список занятий.')
         }
-        if (transition) return tx.lesson.update({
-          where: { id },
-          data: {
-            status: transition, version: { increment: 1 },
-            ...(transition === 'COMPLETED' ? { completedAt: new Date() } : { cancelledAt: new Date() }),
-          },
-          select: { id: true, status: true, version: true, completedAt: true },
-        })
+        if (transition) {
+          const updated = await tx.lesson.update({
+            where: { id },
+            data: {
+              status: transition, version: { increment: 1 },
+              ...(transition === 'COMPLETED' ? { completedAt: new Date() } : { cancelledAt: new Date() }),
+            },
+            select: { id: true, status: true, version: true, completedAt: true },
+          })
+          if (transition === 'CANCELLED') await enqueue(tx, [studentId], 'CANCELLED', id)
+          return updated
+        }
       }
       if (!slot) throw new BadRequestException()
       const start = slot.startsAt.getTime()
@@ -158,10 +163,16 @@ export class LessonsController {
       if (nearby.some(row => row.startsAt.getTime() + row.durationMinutes * 60000 > start)) {
         throw new ConflictException('У вас или ученика уже есть занятие в это время.')
       }
-      if (id) return tx.lesson.update({
-        where: { id }, data: { ...slot, version: { increment: 1 } }, select: { id: true },
-      })
-      return tx.lesson.create({ data: { tutorStudentId: link.id, subject, ...slot }, select: { id: true } })
+      if (id) {
+        const updated = await tx.lesson.update({
+          where: { id }, data: { ...slot, version: { increment: 1 } }, select: { id: true, version: true },
+        })
+        await enqueue(tx, [studentId], 'RESCHEDULED', id + ':' + updated.version)
+        return { id }
+      }
+      const created = await tx.lesson.create({ data: { tutorStudentId: link.id, subject, ...slot }, select: { id: true } })
+      await enqueue(tx, [studentId], 'SCHEDULED', created.id)
+      return created
     }, { isolationLevel: 'ReadCommitted' })
   }
 }

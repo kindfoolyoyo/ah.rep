@@ -1,3 +1,5 @@
+import { NotificationWorker } from './notifications/worker'
+import { InboxController } from './notifications/inbox.controller'
 import { EmailController } from './invitations/email.controller'
 import { InvitesController } from './invitations/invites.controller'
 import { Module } from '@nestjs/common'
@@ -7,6 +9,7 @@ import { HomeworkModule } from './homework/homework.module'
 
 @Module({
   imports: [DatabaseModule, HomeworkModule],
-  controllers: [HealthController, EmailController, InvitesController],
+  providers: [NotificationWorker],
+  controllers: [InboxController, HealthController, EmailController, InvitesController],
 })
 export class AppModule {}

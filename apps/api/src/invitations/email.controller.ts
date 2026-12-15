@@ -1,3 +1,4 @@
+import { sendMail } from '../notifications/mail'
 import { hashPassword, matchesPassword, validPassword } from '../auth/password'
 import { CurrentUser, type AuthUser } from '../homework/current-user'
 import { BadRequestException, Body, Controller, Get, Header, UnauthorizedException, HttpException, Post, Req, Res, ServiceUnavailableException, UseGuards } from '@nestjs/common'
@@ -100,14 +101,7 @@ export class EmailController {
     const text = `Код входа: ${code}. Он действует 10 минут. Никому его не сообщайте.`
     this.codes.set(email, challenge)
     try {
-      const result = await fetch(local ? 'http://127.0.0.1:8025/api/v1/send' : 'https://api.resend.com/emails', {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
-        headers: { 'Content-Type': 'application/json', ...local ? {} : { Authorization: 'Bearer ' + process.env.RESEND_API_KEY } },
-        body: JSON.stringify(local
-          ? { From: { Email: 'rep@example.test' }, To: [{ Email: email }], Subject: subject, Text: text }
-          : { from: process.env.MAIL_FROM, to: [email], subject, text }),
-      })
-      if (!result.ok) throw new Error()
+      await sendMail(email, subject, text)
     } catch {
       if (this.codes.get(email) === challenge) this.codes.delete(email)
       throw new ServiceUnavailableException('Письмо не отправлено. Повторите позже.')

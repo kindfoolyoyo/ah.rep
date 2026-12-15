@@ -1,3 +1,4 @@
+import { enqueue } from '../notifications/events'
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { DatabaseService } from '../database/database.service'
@@ -92,9 +93,9 @@ export class HomeworkService {
         })
         // с этого момента материалы заморожены: правка — только через копию
         await tx.material.updateMany({ where: { id: { in: input.materialIds }, publishedAt: null }, data: { publishedAt: now } })
+        await enqueue(tx, input.studentIds, 'ASSIGNED', created.id)
         return created
       })
-      // TODO(Notifications): поставить письмо ученикам в той же транзакции, когда появится pg-boss.
       return this.tutorDetail(tutorId, homework.id, now)
     } catch (error) {
       if (clientRequestId && isUniqueViolation(error)) {
@@ -163,13 +164,20 @@ export class HomeworkService {
   async review(tutorId: string, submissionId: string, raw: Record<string, unknown>, now = new Date()) {
     const parsed = parseFeedback(raw)
     if ('errors' in parsed) throw new BadRequestException({ errors: parsed.errors })
-    const result = await this.db.submission.updateMany({
-      where: { id: submissionId, recipient: { homework: { tutorId } } },
-      data: { feedback: parsed.value.feedback || null, grade: parsed.value.grade, reviewedAt: now },
+    return this.db.$transaction(async tx => {
+      const result = await tx.submission.updateMany({
+        where: { id: submissionId, recipient: { homework: { tutorId } } },
+        data: { feedback: parsed.value.feedback || null, grade: parsed.value.grade, reviewedAt: now },
+      })
+      if (result.count === 0) throw new NotFoundException()
+      const updated = await tx.submission.findUniqueOrThrow({
+        where: { id: submissionId },
+        include: { files: fileSelect, recipient: { select: { tutorStudent: { select: { studentId: true } } } } },
+      })
+      // Editing the same review must not send another notification.
+      await enqueue(tx, [updated.recipient.tutorStudent.studentId], 'REVIEWED', submissionId)
+      return attemptView(updated)
     })
-    if (result.count === 0) throw new NotFoundException()
-    const updated = await this.db.submission.findUniqueOrThrow({ where: { id: submissionId }, include: { files: fileSelect } })
-    return attemptView(updated)
   }
 
   // ───────────── Ученик ─────────────
@@ -221,7 +229,7 @@ export class HomeworkService {
     if ('errors' in parsed) throw new BadRequestException({ errors: parsed.errors })
     const input = parsed.value
 
-    const recipient = await this.db.homeworkRecipient.findFirst({ where: { id: recipientId, tutorStudent: { studentId } }, select: { id: true } })
+    const recipient = await this.db.homeworkRecipient.findFirst({ where: { id: recipientId, tutorStudent: { studentId } }, select: { homework: { select: { tutorId: true } } } })
     if (!recipient) throw new NotFoundException()
 
     const replay = (attempt: ReturnType<typeof attemptView>) => {
@@ -238,7 +246,7 @@ export class HomeworkService {
     try {
       const created = await this.db.$transaction(async tx => {
         const previous = await tx.submission.findMany({ where: { recipientId }, select: { attemptNumber: true } })
-        return tx.submission.create({
+        const attempt = await tx.submission.create({
           data: {
             recipientId, attemptNumber: nextAttemptNumber(previous.map(p => p.attemptNumber)),
             body: input.body, clientRequestId: input.clientRequestId,
@@ -246,8 +254,9 @@ export class HomeworkService {
           },
           include: { files: fileSelect },
         })
+        await enqueue(tx, [recipient.homework.tutorId], 'SUBMITTED', attempt.id)
+        return attempt
       })
-      // TODO(Notifications): письмо репетитору о новой сдаче.
       return attemptView(created)
     } catch (error) {
       if (!isUniqueViolation(error)) throw error

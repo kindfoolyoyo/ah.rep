@@ -22,6 +22,7 @@ export default function App() {
   }, [])
   const lesson = /^#\/lessons\/([a-f0-9-]{36})$/i.exec(hash)
   if (lesson) return <LessonRoom key={lesson[1]} id={lesson[1]} />
+  if (hash === '#/connections/homework') return <Connections key={hash} token="" student={false} homework />
   if (hash === '#/connections/lessons') return <Connections key={hash} token="" student={false} schedule />
   if (/^#\/connections(\/(student|tutor))?$/.test(hash) || hash.startsWith('#/invite/')) {
     return <Connections key={hash} token={hash.startsWith('#/invite/') ? hash.slice(9) : ''} student={hash === '#/connections/student'} />
