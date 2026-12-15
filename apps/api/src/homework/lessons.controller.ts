@@ -1,3 +1,4 @@
+import { allowedHosts, lessonUrl } from './lesson-links'
 import { fileView, materialView } from './materials.service'
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Param, NotFoundException, Post, UseGuards } from '@nestjs/common'
 import { DatabaseService } from '../database/database.service'
@@ -12,13 +13,25 @@ export class LessonsController {
   @Get()
   @Header("Cache-Control", "private, no-store")
   async list(@CurrentUser() user: AuthUser) {
+    return this.visibleLessons(user)
+  }
+
+  @Get(':id')
+  @Header('Cache-Control', 'private, no-store')
+  async detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const [lesson] = await this.visibleLessons(user, id)
+    if (!lesson) throw new NotFoundException('Занятие недоступно.')
+    return lesson
+  }
+
+  private async visibleLessons(user: AuthUser, id?: string) {
     const tutor = user.role === 'TUTOR'
     const person = { select: { id: true, displayName: true } }
     const rows = await this.db.lesson.findMany({
-      where: { tutorStudent: { status: 'ACTIVE', ...(tutor ? { tutorId: user.id } : { studentId: user.id }) } },
+      where: { id, tutorStudent: { status: 'ACTIVE', ...(tutor ? { tutorId: user.id } : { studentId: user.id }) } },
       select: {
         id: true, subject: true, startsAt: true,
-        durationMinutes: true, meetingUrl: true, status: true, version: true, cancelledAt: true,
+        durationMinutes: true, meetingUrl: true, boardUrl: true, completedAt: true, status: true, version: true, cancelledAt: true,
         tutorStudent: { select: { student: person, tutor: person } },
         materials: {
           select: { material: { select: { id: true, title: true } } },
@@ -29,7 +42,11 @@ export class LessonsController {
       orderBy: { startsAt: "asc" },
     })
     return rows.map(({ tutorStudent, materials, ...lesson }) => ({
-      ...lesson, materials: materials.map(item => item.material), participant: tutor ? tutorStudent.student : tutorStudent.tutor,
+      ...lesson,
+      meetingUrl: lesson.status === 'PLANNED' ? lessonUrl(lesson.meetingUrl, 'call') : null,
+      boardUrl: lesson.status === 'PLANNED' ? lessonUrl(lesson.boardUrl, 'board') : null,
+      tutor: tutorStudent.tutor, student: tutorStudent.student, canComplete: tutor && lesson.status === 'PLANNED',
+      materials: materials.map(item => item.material), participant: tutor ? tutorStudent.student : tutorStudent.tutor,
     }))
   }
 
@@ -84,17 +101,22 @@ export class LessonsController {
 
   @Post(':id/cancel')
   cancel(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() input: Record<string, unknown>) {
-    return this.save(user, input, id, true)
+    return this.save(user, input, id, 'CANCELLED')
   }
 
-  private async save(user: AuthUser, input: Record<string, unknown>, id?: string, cancel = false) {
+  @Post(':id/complete')
+  complete(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() input: Record<string, unknown>) {
+    return this.save(user, input, id, 'COMPLETED')
+  }
+
+  private async save(user: AuthUser, input: Record<string, unknown>, id?: string, transition?: 'CANCELLED' | 'COMPLETED') {
     assertTutor(user)
     const tutorId = user.id
     const subject = typeof input?.subject === 'string' ? input.subject.trim() : ''
     if (!id && (!subject || subject.length > 100 || typeof input?.studentId !== 'string')) {
       throw new BadRequestException('Укажите ученика и предмет.')
     }
-    const slot = cancel ? null : readSlot(input)
+    const slot = transition ? null : readSlot(input)
     return this.db.$transaction(async tx => {
       const link = await tx.tutorStudent.findFirst({
         where: { tutorId, status: 'ACTIVE', ...(id ? { lessons: { some: { id } } } : { studentId: String(input.studentId) }) },
@@ -113,9 +135,13 @@ export class LessonsController {
         if (!existing || existing.status !== 'PLANNED' || existing.version !== input?.version) {
           throw new ConflictException('Расписание изменилось. Обновите список занятий.')
         }
-        if (!slot) return tx.lesson.update({
-          where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date(), version: { increment: 1 } },
-          select: { id: true },
+        if (transition) return tx.lesson.update({
+          where: { id },
+          data: {
+            status: transition, version: { increment: 1 },
+            ...(transition === 'COMPLETED' ? { completedAt: new Date() } : { cancelledAt: new Date() }),
+          },
+          select: { id: true, status: true, version: true, completedAt: true },
         })
       }
       if (!slot) throw new BadRequestException()
@@ -151,15 +177,20 @@ function readSlot(input: Record<string, unknown>) {
   if (typeof durationMinutes !== 'number' || !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) {
     throw new BadRequestException('Укажите длительность от 1 до 1440 минут.')
   }
-  const url = input.meetingUrl ?? ''
-  if (typeof url !== 'string' || url.length > 2048) throw new BadRequestException('Проверьте ссылку.')
-  let meetingUrl: string | null = null
-  if (url.trim()) {
-    const parsed = URL.parse(url)
-    if (!parsed || parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-      throw new BadRequestException('Укажите ссылку на звонок с https://')
-    }
-    meetingUrl = parsed.href
+  return {
+    startsAt, durationMinutes,
+    meetingUrl: readLink(input.meetingUrl, 'call'),
+    boardUrl: input.boardUrl === undefined ? undefined : readLink(input.boardUrl, 'board'),
   }
-  return { startsAt, durationMinutes, meetingUrl }
+}
+
+function readLink(raw: unknown, kind: 'call' | 'board') {
+  if (raw == null || (typeof raw === 'string' && !raw.trim())) return null
+  const url = lessonUrl(raw, kind)
+  if (url) return url
+  const hosts = allowedHosts(kind)
+  const label = kind === 'call' ? 'Звонок' : 'Доска'
+  throw new BadRequestException(hosts.length
+    ? label + ' — укажите HTTPS-ссылку на ' + hosts.join(', ')
+    : label + ' — внешние ссылки отключены.')
 }

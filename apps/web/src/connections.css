@@ -14,3 +14,13 @@
 .study .hw-page { min-width: 0; }
 .demo-label { margin-bottom: 20px; color: var(--muted); font-size: 14px; }
 .demo-label a { margin-left: 8px; color: var(--primary); text-decoration: underline; }
+
+.lesson-history { grid-column: 1 / -1; margin-top: 16px; }
+.lesson-open { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px; border-radius: 12px; color: white; background: var(--primary); text-decoration: none; font-weight: 600; }
+.lesson-room .lesson-overview { background: linear-gradient(120deg, #fff1f7, #f3edff); }
+.lesson-room .lesson-open { background: #7242c9; }
+.lesson-room .board-link { background: white; color: #612aa2; }
+.lesson-state { background: white; color: #6439ad; padding: 6px 12px; border-radius: 24px; font-size: 14px; }
+.lesson-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; }
+.lesson-people small { color: #625973; }
+.lesson-people p { font-weight: 600; }

@@ -6,6 +6,8 @@ model Lesson {
   startsAt       DateTime
   durationMinutes Int          @default(60)
   meetingUrl      String?
+  boardUrl        String?
+  completedAt     DateTime?
   status          LessonStatus @default(PLANNED)
   cancelledAt     DateTime?
   version         Int          @default(0)
