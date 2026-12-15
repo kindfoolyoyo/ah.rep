@@ -1,3 +1,4 @@
+import { LessonMaterials } from './LessonMaterials'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '../ui'
 import { lessonsApi } from './httpApi'
@@ -97,6 +98,7 @@ export function Lessons({ tutor, people, notify }: Props) {
           </div>}
           {tutor && <Button onClick={() => setSelected(lesson)}>Выдать ДЗ</Button>}
         </>}
+        <LessonMaterials lesson={lesson} tutor={tutor} refresh={reload} />
         {lesson.homeworks.map((hw, index) => <p key={index}>ДЗ · {hw.title}</p>)}
       </article>)}</div>}
     {editor && <Dialog title={editing ? 'Перенести занятие' : 'Новое занятие'} onClose={() => !busy && close()}>

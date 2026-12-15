@@ -71,9 +71,12 @@ export class HomeworkService {
         if ('errors' in parsed) throw new BadRequestException({ errors: parsed.errors })
         const input = parsed.value
         const materials = await tx.material.count({
-          where: { id: { in: input.materialIds }, ownerTutorId: tutorId, archivedAt: null },
+          where: {
+            id: { in: input.materialIds }, ownerTutorId: tutorId, archivedAt: null,
+            ...(lessonId ? { lessons: { some: { lessonId } } } : {}),
+          },
         })
-        if (materials !== input.materialIds.length) throw new BadRequestException('Материал не найден в вашей библиотеке.')
+        if (materials !== input.materialIds.length) throw new BadRequestException(lessonId ? 'Сначала опубликуйте материал на уроке.' : 'Материал не найден в вашей библиотеке.')
         const links = await tx.tutorStudent.findMany({
           where: { tutorId, studentId: { in: input.studentIds }, status: 'ACTIVE' }, select: { id: true },
         })

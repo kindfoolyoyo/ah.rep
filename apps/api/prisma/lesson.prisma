@@ -10,6 +10,7 @@ model Lesson {
   cancelledAt     DateTime?
   version         Int          @default(0)
   homeworks      Homework[]
+  materials      LessonMaterial[]
 
   @@index([tutorStudentId, startsAt])
 }
@@ -18,4 +19,15 @@ enum LessonStatus {
   PLANNED
   COMPLETED
   CANCELLED
+}
+
+model LessonMaterial {
+  lessonId    String
+  materialId  String
+  publishedAt DateTime @default(now())
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  material    Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@id([lessonId, materialId])
+  @@index([materialId])
 }

@@ -1,3 +1,4 @@
+import { loadData } from '../store'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Dialog } from '../ui'
@@ -12,29 +13,43 @@ export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
   const api = useHomeworkApi()
   const { data: materials, error, reload } = useLoad(() => api.materials())
   const [adding, setAdding] = useState(false)
+  const [source, setSource] = useState<Pick<Material, 'title' | 'body'> & Partial<Pick<Material, 'subject' | 'files'>>>()
+  const [local, setLocal] = useState<ReturnType<typeof loadData>>()
+  function closeEditor() { setAdding(false); setSource(undefined) }
   const [sending, setSending] = useState<Material | null>(null)
   const archive = async (material: Material) => {
-    try { await api.archiveMaterial(material.id); reload(); notify(`«${material.title}» убран из библиотеки. В выданных ДЗ он остался.`) }
+    try { await api.archiveMaterial(material.id); reload(); notify(`«${material.title}» убран из библиотеки. Опубликованные версии сохранены.`) }
     catch (failure) { notify(errorText(failure)) }
   }
   return <section className="hw-page">
-    <div className="hw-heading"><h1>Материалы к ДЗ</h1><Button onClick={() => setAdding(true)}><Icon name="plus" />Материал</Button></div>
-    <p className="muted hw-lead">Загрузите презентации, PDF или Word-файлы один раз, а потом отправляйте их ученикам в домашних заданиях.</p>
+    <div className="hw-heading"><h1>Материалы</h1><Button onClick={() => setAdding(true)}><Icon name="plus" />Материал</Button></div>
+    <p className="muted hw-lead">Черновики видны только вам. Чтобы опубликовать материал, откройте «Занятия» и выберите урок.</p>
+    <Button variant="text" onClick={() => setLocal(loadData())}>Импортировать текст с устройства</Button>
+    {local && <Dialog title="Локальные материалы REP" onClose={() => setLocal(undefined)}>
+      <p>Выберите текст из демоверсии. Он попадёт в библиотеку только после сохранения.</p>
+      {local.error || local.data.materials.map(m => <Button key={m.id} variant="secondary" onClick={() => {
+        setSource(m); setLocal(undefined); setAdding(true)
+      }}>{m.title}</Button>)}
+    </Dialog>}
     {!materials ? <LoadState error={error} reload={reload} />
       : materials.length === 0 ? <div className="card hw-empty"><p>Библиотека пока пустая.</p><Button onClick={() => setAdding(true)}>Загрузить первый материал</Button></div>
       : <div className="hw-grid">{materials.map(material => <article className="card hw-card" key={material.id}>
-        <p className="hw-meta">{material.subject}{material.locked && <span className="hw-tag" title="Материал уже выдан в ДЗ и не редактируется, чтобы у учеников ничего не поменялось">выдан в ДЗ</span>}</p>
+        <p className="hw-meta">{material.subject}<span className="hw-tag">{material.locked ? 'Опубликовано' : 'Черновик'}</span></p>
         <h3>{material.title}</h3>
         {material.body && <p className="hw-body hw-clamp">{material.body}</p>}
         <FileLinks files={material.files} />
+        <Button variant="secondary" onClick={() => {
+          setSource({ ...material, title: material.title.slice(0, 112) + ' (копия)' })
+          setAdding(true)
+        }}>Изменить в копии</Button>
         <div className="hw-actions"><Button onClick={() => setSending(material)}><Icon name="send" />Отправить</Button><Button variant="secondary" onClick={() => archive(material)}>Убрать</Button></div>
       </article>)}</div>}
-    {adding && <NewMaterialDialog onClose={() => setAdding(false)} onCreated={material => { setAdding(false); reload(); notify(`Материал «${material.title}» добавлен.`) }} />}
+    {adding && <NewMaterialDialog source={source} onClose={closeEditor} onCreated={material => { closeEditor(); reload(); notify(`Материал «${material.title}» добавлен.`) }} />}
     {sending && <NewHomeworkDialog preselected={sending} onClose={() => setSending(null)} onCreated={hw => { setSending(null); reload(); notify(`ДЗ «${hw.title}» отправлено: ${hw.recipients.map(r => r.student.name).join(', ')}.`) }} />}
   </section>
 }
 
-function NewMaterialDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (material: Material) => void }) {
+function NewMaterialDialog({ source, onClose, onCreated }: { source?: Partial<Material>; onClose: () => void; onCreated: (material: Material) => void }) {
   const api = useHomeworkApi()
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
@@ -45,16 +60,17 @@ function NewMaterialDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     const form = new FormData(event.currentTarget)
     setBusy(true); setProblem(''); setErrors({})
     try {
-      const fileIds = await uploadAll(files, api)
+      const fileIds = [...(source?.files ?? []).map(f => f.id), ...await uploadAll(files, api)]
       onCreated(await api.createMaterial({ title: String(form.get('title')), subject: String(form.get('subject')), body: String(form.get('body')), fileIds }))
     } catch (failure) { setErrors(fieldErrors(failure)); setProblem(errorText(failure)) } finally { setBusy(false) }
   }
-  return <Dialog title="Новый материал" onClose={onClose}>
+  return <Dialog title={source ? 'Новый черновик' : 'Новый материал'} onClose={onClose}>
     <form className="dialog-form" onSubmit={submit}>
-      <label className="field">Название<input name="title" required maxLength={120} placeholder="Past Simple — теория" /></label>
+      <label className="field">Название<input name="title" defaultValue={source?.title} required maxLength={120} placeholder="Past Simple — теория" /></label>
       {errors.title && <p className="form-error">{errors.title}</p>}
-      <label className="field">Предмет<input name="subject" required maxLength={100} placeholder="Английский" /></label>
-      <label className="field">Описание (необязательно)<textarea name="body" rows={3} maxLength={10000} /></label>
+      <label className="field">Предмет<input name="subject" defaultValue={source?.subject} required maxLength={100} placeholder="Английский" /></label>
+      <label className="field">Описание (необязательно)<textarea name="body" defaultValue={source?.body ?? ''} rows={3} maxLength={10000} /></label>
+      {source?.files && <FileLinks files={source.files} />}
       <FilePicker files={files} onChange={setFiles} />
       {problem && <p className="form-error" role="alert">{problem}</p>}
       <Button type="submit" disabled={busy}>{busy ? 'Загружаем…' : 'Добавить в библиотеку'}</Button>
@@ -86,7 +102,8 @@ export function NewHomeworkDialog({ lesson, preselected, onClose, onCreated }: {
     } catch (failure) { setErrors(fieldErrors(failure)); setProblem(errorText(failure)) } finally { setBusy(false) }
   }
   if (!options.data) return <Dialog title="Новое ДЗ" onClose={onClose}><LoadState error={options.error} reload={options.reload} /></Dialog>
-  const [materials, students] = options.data
+  const [library, students] = options.data
+  const materials = lesson ? library.filter(m => lesson.materials.some(item => item.id === m.id)) : library
   return <Dialog title="Новое ДЗ" onClose={onClose} className="hw-dialog">
     <form className="dialog-form" onSubmit={submit}>
       <label className="field">Название<input name="title" required maxLength={120} defaultValue={preselected?.title ?? ''} placeholder="Past Simple: упражнения 1–5" /></label>
@@ -98,7 +115,7 @@ export function NewHomeworkDialog({ lesson, preselected, onClose, onCreated }: {
       {errors.dueAt && <p className="form-error">{errors.dueAt}</p>}
 
       <fieldset className="hw-choices"><legend>Материалы из библиотеки</legend>
-        {materials.length === 0 ? <p className="muted">Библиотека пустая — можно отправить только текст задания.</p>
+        {materials.length === 0 ? <p className="muted">{lesson ? 'На уроке нет опубликованных материалов. Можно отправить только текст задания.' : 'Библиотека пуста.'}</p>
           : materials.map(material => <label className="hw-check" key={material.id}>
             <input type="checkbox" checked={materialIds.includes(material.id)} onChange={() => setMaterialIds(list => toggle(list, material.id))} />
             <span>{material.title}<span className="muted"> · {material.subject}{material.files.length > 0 && ` · файлов: ${material.files.length}`}</span></span>

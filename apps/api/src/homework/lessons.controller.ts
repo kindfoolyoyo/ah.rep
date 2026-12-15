@@ -1,3 +1,4 @@
+import { fileView, materialView } from './materials.service'
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Param, NotFoundException, Post, UseGuards } from '@nestjs/common'
 import { DatabaseService } from '../database/database.service'
 import { VerifiedSession, SameOrigin } from '../invitations/access'
@@ -19,13 +20,56 @@ export class LessonsController {
         id: true, subject: true, startsAt: true,
         durationMinutes: true, meetingUrl: true, status: true, version: true, cancelledAt: true,
         tutorStudent: { select: { student: person, tutor: person } },
+        materials: {
+          select: { material: { select: { id: true, title: true } } },
+          orderBy: { publishedAt: 'asc' },
+        },
         homeworks: { select: { title: true }, orderBy: { createdAt: 'desc' } },
       },
       orderBy: { startsAt: "asc" },
     })
-    return rows.map(({ tutorStudent, ...lesson }) => ({
-      ...lesson, participant: tutor ? tutorStudent.student : tutorStudent.tutor,
+    return rows.map(({ tutorStudent, materials, ...lesson }) => ({
+      ...lesson, materials: materials.map(item => item.material), participant: tutor ? tutorStudent.student : tutorStudent.tutor,
     }))
+  }
+
+  @Get(':id/materials/:materialId')
+  @Header('Cache-Control', 'private, no-store')
+  async readMaterial(@CurrentUser() user: AuthUser, @Param('id') lessonId: string, @Param('materialId') materialId: string) {
+    const participant = user.role === 'TUTOR' ? { tutorId: user.id } : { studentId: user.id }
+    const row = await this.db.lessonMaterial.findFirst({
+      where: {
+        lessonId, materialId, lesson: { tutorStudent: { ...participant, status: 'ACTIVE' } },
+        material: { publishedAt: { not: null } },
+      },
+      select: { material: { include: { files: fileView } } },
+    })
+    if (!row) throw new NotFoundException('Материал недоступен.')
+    return materialView(row.material)
+  }
+
+  @Post(':id/materials')
+  async publish(@CurrentUser() user: AuthUser, @Param('id') lessonId: string, @Body() input: Record<string, unknown>) {
+    assertTutor(user)
+    const materialId = input?.materialId
+    if (typeof materialId !== 'string' || !materialId) throw new BadRequestException('Выберите материал.')
+    return this.db.$transaction(async tx => {
+      const lessons = await tx.$queryRaw<{ id: string }[]>`
+        SELECT l.id FROM "Lesson" l JOIN "TutorStudent" t ON t.id = l."tutorStudentId"
+        WHERE l.id = ${lessonId} AND l.status <> 'CANCELLED'
+          AND t."tutorId" = ${user.id} AND t.status = 'ACTIVE'
+        FOR UPDATE OF l FOR SHARE OF t`
+      if (!lessons.length) throw new NotFoundException('Занятие недоступно.')
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Material" WHERE id = ${materialId} AND "ownerTutorId" = ${user.id}
+          AND "archivedAt" IS NULL FOR UPDATE`
+      if (!rows.length) throw new NotFoundException('Материал недоступен.')
+      await tx.material.updateMany({ where: { id: materialId, publishedAt: null }, data: { publishedAt: new Date() } })
+      return tx.lessonMaterial.upsert({
+        where: { lessonId_materialId: { lessonId, materialId } },
+        create: { lessonId, materialId }, update: {},
+      })
+    })
   }
 
   @Post()

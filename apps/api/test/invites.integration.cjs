@@ -90,6 +90,9 @@ test('invitations across independent sessions', async t => {
     }
     await call(second.cookie, 'tutor/homework', task, 404)
     await call(tutor.cookie, 'tutor/homework', { ...task, materialIds: [foreign.id] }, 400)
+    await call(tutor.cookie, 'tutor/homework', { ...task, materialIds: [mine.id] }, 400)
+    await call(tutor.cookie, 'lessons/' + lesson.id + '/materials', { materialId: foreign.id }, 404)
+    await call(tutor.cookie, 'lessons/' + lesson.id + '/materials', { materialId: mine.id })
     const send = async () => (await call(tutor.cookie, 'tutor/homework', { ...task, materialIds: [mine.id] })).data
     const saved = await send()
     assert.equal((await send()).id, saved.id)
@@ -114,6 +117,50 @@ test('invitations across independent sessions', async t => {
     await accept(again, next)
     await accept(other, await issue(second))
     assert.deepEqual(await people(again), [tutor.id, second.id].sort())
+    await context.test('only the selected student can read a published lesson and its files after login', async () => {
+      const lesson = (await call(second.cookie, 'lessons', {
+        studentId: other.id, subject: 'Алгебра', startsAt: '2037-01-03T11:00:00.000Z',
+      })).data
+      const path = 'lessons/' + lesson.id + '/materials'
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+      const form = new FormData()
+      form.append('file', new Blob([png], { type: 'image/png' }), 'diagram.png')
+      const uploaded = await fetch(base + 'files', {
+        method: 'POST', headers: { cookie: second.cookie, origin: process.env.WEB_ORIGIN, 'X-REP': '1' }, body: form,
+      })
+      assert.equal(uploaded.status, 201)
+      const file = await uploaded.json()
+      const download = 'files/' + file.id + '/download'
+      const input = { title: 'График', subject: 'Алгебра', body: 'Исходный текст', fileIds: [file.id] }
+      const draft = (await call(second.cookie, 'materials', input)).data
+      const read = path + '/' + draft.id
+      const publish = { materialId: draft.id }
+      await call(other.cookie, read, undefined, 404)
+      await call(other.cookie, download, undefined, 404)
+      await call(other.cookie, path, publish, 403)
+      await call(tutor.cookie, path, publish, 404)
+      await Promise.all([call(second.cookie, path, publish), call(second.cookie, path, publish)])
+      const rows = (await call(other.cookie, 'lessons')).data
+      assert.equal(rows.find(l => l.id === lesson.id).materials.length, 1)
+      await call(again.cookie, read, undefined, 404)
+      await call(again.cookie, download, undefined, 404)
+      await call(tutor.cookie, read, undefined, 404)
+      const copy = (await call(second.cookie, 'materials/' + draft.id + '/copy', {})).data
+      const edit = id => fetch(base + 'materials/' + id, {
+        method: 'PATCH', headers: { cookie: second.cookie, origin: process.env.WEB_ORIGIN, 'X-REP': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...input, body: 'Новый текст' }),
+      })
+      assert.equal((await edit(draft.id)).status, 409)
+      assert.equal((await edit(copy.id)).status, 200)
+      await call(other.cookie, path + '/' + copy.id, undefined, 404)
+      await call(other.cookie, 'auth/logout', {})
+      const nextSession = await login('Иван', 'STUDENT', other.email)
+      other.cookie = nextSession.cookie
+      assert.equal((await call(other.cookie, read)).data.body, input.body)
+      const response = await fetch(base + download, { headers: { cookie: other.cookie } })
+      assert.equal(response.status, 200)
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), png)
+    })
     await context.test('both schedules reject concurrent overlaps and preserve cancellations', async () => {
       const at = hour => new Date(Date.UTC(2035, 2, 1, hour)).toISOString()
       const slot = { subject: 'Алгебра', studentId: student.id, startsAt: at(10), durationMinutes: 60, meetingUrl: 'https://example.org/call' }

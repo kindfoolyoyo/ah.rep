@@ -3,7 +3,7 @@ import { DatabaseService } from '../database/database.service'
 import { FilesService } from './files.service'
 import { parseMaterial } from './homework.rules'
 
-const fileView = { select: { file: { select: { id: true, originalName: true, mediaType: true, sizeBytes: true } } }, orderBy: { position: 'asc' as const } }
+export const fileView = { select: { file: { select: { id: true, originalName: true, mediaType: true, sizeBytes: true } } }, orderBy: { position: 'asc' as const } }
 
 type MaterialRow = {
   id: string; title: string; subject: string; body: string | null; publishedAt: Date | null; createdAt: Date
@@ -48,14 +48,14 @@ export class MaterialsService {
   /** Материал, уже выданный в ДЗ, не меняется — иначе изменятся старые задания у учеников (§5). */
   async update(tutorId: string, id: string, raw: Record<string, unknown>) {
     const existing = await this.own(tutorId, id)
-    if (existing.publishedAt) throw new ConflictException('Материал уже выдан в ДЗ. Сделайте копию и редактируйте её.')
+    if (existing.publishedAt) throw new ConflictException('Материал уже опубликован. Сделайте копию и редактируйте её.')
     const parsed = parseMaterial(raw)
     if ('errors' in parsed) throw new BadRequestException({ errors: parsed.errors })
     const { fileIds, ...data } = parsed.value
     await this.files.assertAttachable(tutorId, fileIds)
     const row = await this.db.$transaction(async tx => {
       const fresh = await tx.material.updateMany({ where: { id, publishedAt: null }, data })
-      if (fresh.count === 0) throw new ConflictException('Материал уже выдан в ДЗ. Сделайте копию и редактируйте её.')
+      if (fresh.count === 0) throw new ConflictException('Материал уже опубликован. Сделайте копию и редактируйте её.')
       await tx.materialFile.deleteMany({ where: { materialId: id } })
       await tx.materialFile.createMany({ data: fileIds.map((fileId, position) => ({ materialId: id, fileId, position })) })
       return tx.material.findUniqueOrThrow({ where: { id }, include: { files: fileView } })
