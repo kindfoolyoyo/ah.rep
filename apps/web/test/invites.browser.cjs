@@ -206,6 +206,32 @@ test('a tutor shares a link and a student accepts it after email verification', 
     assert.equal(await tutor.getByText('Ученик отправил ответ').count(), 2)
     assert.equal(await tutor.getByText('Репетитор проверил ответ').count(), 0)
   })
+  await t.test('tutor edits generated text before explicitly saving it', async () => {
+    let draft = null
+    let saved
+    await tutor.route('**/api/ai-drafts**', route => {
+      const req = route.request()
+      if (req.method() === 'GET') return route.fulfill({ json: { enabled: true, draft } })
+      if (req.url().endsWith('/save')) {
+        saved = req.postDataJSON()
+        draft = null
+      } else {
+        draft = { ...req.postDataJSON(), id: 'test', state: 'READY', result: 'Текст для проверки' }
+      }
+      return route.fulfill({ json: { id: 'test' } })
+    })
+    await click(tutor, 'Материалы')
+    await click(tutor, 'Создать с ИИ')
+    const modal = tutor.getByRole('dialog')
+    await modal.getByLabel('Предмет').fill('История')
+    await modal.getByLabel('Тема').fill('Древний Рим')
+    await modal.getByLabel('Уровень').fill('5 класс')
+    await click(tutor, 'Подготовить текст')
+    await modal.getByLabel('Текст материала').fill('Отредактированный текст')
+    await click(tutor, 'Сохранить в библиотеку')
+    await modal.waitFor({ state: 'hidden' })
+    assert.equal(saved.body, 'Отредактированный текст')
+  })
   await t.test('network failure shows an error instead of demo assignments', async () => {
     await student.route('**/api/student/homework', route => route.abort())
     await click(student, 'Контакты')

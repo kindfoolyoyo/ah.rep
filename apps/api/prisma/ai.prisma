@@ -1,0 +1,31 @@
+enum AiState {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  UNKNOWN
+  DISCARDED
+  SAVED
+}
+
+model AiRequest {
+  id              String   @id @default(uuid())
+  tutorId         String
+  tutor           User     @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  clientRequestId String
+  subject         String
+  topic           String
+  level           String
+  kind            String
+  state           AiState  @default(QUEUED)
+  result          String?
+  materialId      String?
+  createdAt       DateTime @default(now())
+  availableAt     DateTime @default(now())
+  attempts        Int      @default(0)
+
+  @@unique([tutorId, clientRequestId])
+  @@index([tutorId, createdAt])
+  @@index([state, availableAt])
+  @@index([createdAt])
+}

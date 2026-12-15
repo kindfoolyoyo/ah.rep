@@ -53,6 +53,61 @@ test('invitations across independent sessions', async t => {
   const student = await login('Анна', 'STUDENT')
   const other = await login('Иван', 'STUDENT')
 
+  await t.test('private AI drafts, budget, idempotency and ambiguous timeout', async () => {
+    const { AiWorker } = require('../dist/ai/ai.worker')
+    const worker = app.get(AiWorker)
+    const endpoint = 'ai-drafts'
+    const params = { subject: 'Алгебра', topic: 'Дроби', kind: 'Задание', level: '6 класс' }
+    const input = { ...params, clientRequestId: randomUUID(), studentId: student.id, answer: 'Не отправлять', fileIds: ['secret'] }
+    const create = () => call(tutor.cookie, endpoint, input)
+    const current = async () => (await call(tutor.cookie, endpoint)).data.draft
+    const original = global.fetch
+    const sent = []
+    const run = async fail => {
+      global.fetch = async (url, opts) => {
+        sent.push(JSON.parse(opts.body))
+        if (fail) throw new Error('timeout')
+        return Response.json({ result: { alternatives: [{ status: 'ALTERNATIVE_STATUS_FINAL', message: { text: 'Сложите дроби' } }] } })
+      }
+      try { await Promise.all([worker.poll(), worker.poll()]) } finally { global.fetch = original }
+    }
+    const monthly = await db.aiRequest.count()
+    Object.assign(process.env, { AI_API_KEY: 'test', AI_MODEL_URI: 'gpt://test/model', AI_MONTHLY_REQUESTS: String(monthly + 3) })
+    await call(student.cookie, endpoint, input, 403)
+    await call(student.cookie, endpoint, undefined, 403)
+    await call(tutor.cookie, endpoint, { ...input, topic: tutor.email }, 400)
+    const [a, b] = await Promise.all([create(), create()])
+    assert.equal(a.data.id, b.data.id)
+    await call(tutor.cookie, endpoint, { ...input, clientRequestId: randomUUID() }, 409)
+    await run(false)
+    assert.equal(sent.length, 1)
+    assert.deepEqual(JSON.parse(sent[0].messages[1].text), params)
+    assert.ok(!JSON.stringify(sent).includes(student.id))
+    assert.equal((await current()).result, 'Сложите дроби')
+    assert.equal((await call(second.cookie, endpoint)).data.draft, null)
+    const save = endpoint + '/' + a.data.id + '/save'
+    const edited = { title: 'Дроби', subject: 'Алгебра', body: 'Сложите две дроби' }
+    await call(second.cookie, save, edited, 404)
+    const [left, right] = await Promise.all([call(tutor.cookie, save, edited), call(tutor.cookie, save, edited)])
+    assert.equal(left.data.id, right.data.id)
+    const material = await db.material.findUniqueOrThrow({ where: { id: left.data.id } })
+    assert.equal(material.publishedAt, null)
+    assert.equal(material.body, edited.body)
+    input.clientRequestId = randomUUID()
+    const next = await create()
+    await run(false)
+    await call(tutor.cookie, endpoint + '/' + next.data.id + '/discard', {})
+    assert.equal(await current(), null)
+    input.clientRequestId = randomUUID()
+    await create()
+    await run(true)
+    await create()
+    await run(false)
+    assert.equal((await current()).state, 'UNKNOWN')
+    assert.equal(sent.length, 3)
+    await call(second.cookie, endpoint, input, 429)
+    for (const key of ['AI_API_KEY', 'AI_MODEL_URI', 'AI_MONTHLY_REQUESTS']) delete process.env[key]
+  })
   await t.test('hash only, seven days, no implicit acceptance or role escalation', async () => {
     const row = await db.invite.findUniqueOrThrow({ where: { id: first.id } })
     assert.equal(row.tokenHash, createHash('sha256').update(first.token).digest('hex'))

@@ -1,3 +1,5 @@
+import { AiController } from './ai/ai.controller'
+import { AiWorker } from './ai/ai.worker'
 import { NotificationWorker } from './notifications/worker'
 import { InboxController } from './notifications/inbox.controller'
 import { EmailController } from './invitations/email.controller'
@@ -9,7 +11,7 @@ import { HomeworkModule } from './homework/homework.module'
 
 @Module({
   imports: [DatabaseModule, HomeworkModule],
-  providers: [NotificationWorker],
-  controllers: [InboxController, HealthController, EmailController, InvitesController],
+  providers: [AiWorker, NotificationWorker],
+  controllers: [AiController, InboxController, HealthController, EmailController, InvitesController],
 })
 export class AppModule {}

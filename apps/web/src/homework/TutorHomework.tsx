@@ -1,3 +1,4 @@
+import { AiDraft } from './AiDraft'
 import { loadData } from '../store'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
@@ -9,7 +10,7 @@ import type { Attempt, LessonCard, Material, TutorHomeworkDetail } from './types
 
 // ───────────── «Материалы к ДЗ» ─────────────
 
-export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
+export function TutorMaterials({ notify, ai }: { ai?: boolean; notify: (text: string) => void }) {
   const api = useHomeworkApi()
   const { data: materials, error, reload } = useLoad(() => api.materials())
   const [adding, setAdding] = useState(false)
@@ -24,6 +25,7 @@ export function TutorMaterials({ notify }: { notify: (text: string) => void }) {
   return <section className="hw-page">
     <div className="hw-heading"><h1>Материалы</h1><Button onClick={() => setAdding(true)}><Icon name="plus" />Материал</Button></div>
     <p className="muted hw-lead">Черновики видны только вам. Чтобы опубликовать материал, откройте «Занятия» и выберите урок.</p>
+    {ai && <AiDraft saved={() => { reload(); notify("Материал сохранён. Опубликовать его можно в занятии.") }} />}
     <Button variant="text" onClick={() => setLocal(loadData())}>Импортировать текст с устройства</Button>
     {local && <Dialog title="Локальные материалы REP" onClose={() => setLocal(undefined)}>
       <p>Выберите текст из демоверсии. Он попадёт в библиотеку только после сохранения.</p>
