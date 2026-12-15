@@ -150,7 +150,11 @@ function TutorHomeworkView({ id, back, notify }: { id: string; back: () => void;
   const api = useHomeworkApi()
   const { data: hw, error, reload } = useLoad(() => api.tutorHomeworkDetail(id), [id])
   return <section className="hw-page">
-    <BackButton onClick={back} label="Все задания" />
+    <div className="hw-heading">
+      <BackButton onClick={back} label="Все задания" />
+      {hw && <Button variant="text" onClick={reload}>Обновить ответы</Button>}
+    </div>
+    {hw && error && <p role="alert">{error}</p>}
     {!hw ? <LoadState error={error} reload={reload} /> : <>
       <h1>{hw.title}</h1>
       {hw.lesson && <p>Занятие {formatDate(hw.lesson.startsAt)}</p>}
@@ -160,18 +164,22 @@ function TutorHomeworkView({ id, back, notify }: { id: string; back: () => void;
       <h2 className="hw-section-title">Ученики</h2>
       {hw.recipients.map(r => <article className="card hw-recipient" key={r.id}>
         <div className="hw-recipient-head"><h3>{r.student.name}</h3><StatusBadge status={r.status} /></div>
-        {r.attempts.length === 0 ? <p className="muted">Ответа пока нет.</p> : <>
-          <AttemptReview attempt={r.attempts[0]} onSaved={() => { reload(); notify(`Проверка сохранена: ${r.student.name}.`) }} />
-          {r.attempts.length > 1 && <details className="hw-history"><summary>Предыдущие попытки ({r.attempts.length - 1})</summary>{r.attempts.slice(1).map(a => <AttemptView key={a.id} attempt={a} />)}</details>}
-        </>}
+        {r.attempts.length === 0 && <p className="muted">Ответа пока нет.</p>}
+        {r.attempts.map((attempt, index) => <details className="hw-history" key={attempt.id} open={index === 0}>
+          <summary>Попытка {attempt.attemptNumber} · {attempt.reviewedAt ? 'Проверено' : 'На проверке'}</summary>
+          <AttemptReview attempt={attempt} onSaved={() => {
+            reload()
+            notify(`Проверка сохранена · ${r.student.name} · попытка ${attempt.attemptNumber}`)
+          }} />
+        </details>)}
       </article>)}
     </>}
   </section>
 }
 
-export function AttemptView({ attempt }: { attempt: Attempt }) {
+export function AttemptView({ attempt, compact = false }: { attempt: Attempt; compact?: boolean }) {
   return <div className="hw-attempt">
-    <p className="hw-meta">Попытка {attempt.attemptNumber} · {formatDate(attempt.submittedAt)}</p>
+    <p className="hw-meta">{!compact && `Попытка ${attempt.attemptNumber} · `}{formatDate(attempt.submittedAt)}</p>
     {attempt.body && <p className="hw-body">{attempt.body}</p>}
     <FileLinks files={attempt.files} />
     {attempt.reviewedAt && <div className="hw-feedback"><p className="hw-meta">Комментарий репетитора{attempt.grade && <> · оценка <strong>{attempt.grade}</strong></>}</p>{attempt.feedback && <p className="hw-body">{attempt.feedback}</p>}</div>}
@@ -190,12 +198,12 @@ function AttemptReview({ attempt, onSaved }: { attempt: Attempt; onSaved: () => 
     try { await api.review(attempt.id, { feedback: String(form.get('feedback')), grade: String(form.get('grade')) }); setEditing(false); onSaved() }
     catch (failure) { setProblem(errorText(failure)) } finally { setBusy(false) }
   }
-  if (!editing) return <><AttemptView attempt={attempt} /><Button variant="text" onClick={() => setEditing(true)}>Изменить комментарий</Button></>
+  if (!editing) return <><AttemptView compact attempt={attempt} /><Button variant="text" onClick={() => setEditing(true)}>Изменить комментарий</Button></>
   return <>
-    <AttemptView attempt={{ ...attempt, reviewedAt: null }} />
+    <AttemptView compact attempt={{ ...attempt, reviewedAt: null }} />
     <form className="hw-review" onSubmit={save}>
-      <label className="field">Комментарий ученику<textarea name="feedback" rows={3} maxLength={10000} defaultValue={attempt.feedback ?? ''} placeholder="Что получилось, что исправить" /></label>
-      <label className="field hw-grade">Оценка<input name="grade" maxLength={10} defaultValue={attempt.grade ?? ''} placeholder="5" /></label>
+      <label className="field">Комментарий ученику<textarea disabled={busy} name="feedback" rows={3} maxLength={10000} defaultValue={attempt.feedback ?? ''} placeholder="Что получилось, что исправить" /></label>
+      <label className="field hw-grade">Оценка<input disabled={busy} name="grade" maxLength={10} defaultValue={attempt.grade ?? ''} placeholder="5" /></label>
       {problem && <p className="form-error" role="alert">{problem}</p>}
       <Button type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить проверку'}</Button>
     </form>

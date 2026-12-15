@@ -221,8 +221,15 @@ export class HomeworkService {
     const recipient = await this.db.homeworkRecipient.findFirst({ where: { id: recipientId, tutorStudent: { studentId } }, select: { id: true } })
     if (!recipient) throw new NotFoundException()
 
+    const replay = (attempt: ReturnType<typeof attemptView>) => {
+      if (attempt.body !== input.body || attempt.files.length !== input.fileIds.length ||
+          attempt.files.some((file, i) => file.id !== input.fileIds[i])) {
+        throw new ConflictException('Ответ изменился. Отправьте его как новую попытку.')
+      }
+      return attempt
+    }
     const existing = await this.findAttempt(recipientId, input.clientRequestId)
-    if (existing) return existing
+    if (existing) return replay(existing)
     await this.filesService.assertAttachable(studentId, input.fileIds)
 
     try {
@@ -242,7 +249,7 @@ export class HomeworkService {
     } catch (error) {
       if (!isUniqueViolation(error)) throw error
       const retried = await this.findAttempt(recipientId, input.clientRequestId)
-      if (retried) return retried
+      if (retried) return replay(retried)
       throw new ConflictException('Ответ отправлялся одновременно с другого устройства. Обновите страницу.')
     }
   }
