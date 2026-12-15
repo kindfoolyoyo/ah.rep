@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Role } from './demo'
 import type { Lesson } from './store'
-import { boardFetch, boardSession, boardURL, isSnapshot } from './board-api'
+import { boardFetch, boardAccess, boardURL, isSnapshot } from './board-api'
 import type { BoardSnapshot } from './board-api'
 import { Button, Dialog } from './ui'
 
-export function LessonBoard({ lesson, role, name, onClose, onMaterials }: { lesson: Lesson; role: Role; name: string; onClose: () => void; onMaterials: () => void }) {
+export function LessonBoard({ lesson, role, onClose, onMaterials }: { lesson: Pick<Lesson, 'id'>; role: Role; name?: string; onClose: () => void; onMaterials: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const pending = useRef('')
-  const [token, setToken] = useState('')
+  const [allowed, setAllowed] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -18,9 +18,12 @@ export function LessonBoard({ lesson, role, name, onClose, onMaterials }: { less
   useEffect(() => {
     let active = true
     setError('')
-    boardSession(lesson.id, role, name).then(value => { if (active) setToken(value) }).catch(() => { if (active) setError('Не удалось подключиться к доске. Запустите pnpm board в отдельном терминале.') })
+    boardAccess(lesson.id).then(value => {
+      if (!value.live) throw new Error()
+      if (active) setAllowed(true)
+    }).catch(() => { if (active) setError('Доска недоступна. Можно продолжить занятие по ссылке на звонок.') })
     return () => { active = false }
-  }, [lesson.id, role, name, retry])
+  }, [lesson.id, retry])
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return
@@ -54,27 +57,27 @@ export function LessonBoard({ lesson, role, name, onClose, onMaterials }: { less
     onClose()
   }
   return <Dialog title="Доска занятия" className="board-dialog" onClose={close}>
-    {token ? <iframe ref={frame} className="lesson-board" title="Совместная доска занятия" src={boardURL(lesson.id, token)} referrerPolicy="no-referrer" /> : <p role="status">Подключение к доске…</p>}
+    {allowed ? <iframe ref={frame} className="lesson-board" title="Совместная доска занятия" src={boardURL(lesson.id)} referrerPolicy="no-referrer" /> : <p role="status">Подключение к доске…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {saved && <p role="status">Копия доски сохранена в материалах этого занятия.</p>}
-    <div className="dialog-actions">{role === 'tutor' && <Button onClick={save} disabled={!ready || saving}>{saving ? 'Сохраняем…' : 'Сохранить в материалы'}</Button>}{saved && <Button variant="secondary" onClick={onMaterials} disabled={saving || unsaved}>Открыть материалы</Button>}{!token && error && <Button variant="secondary" onClick={() => setRetry(value => value + 1)}>Повторить подключение</Button>}<Button variant="secondary" onClick={close} disabled={saving || unsaved}>Закрыть</Button></div>
+    <div className="dialog-actions">{role === 'tutor' && <Button onClick={save} disabled={!ready || saving}>{saving ? 'Сохраняем…' : 'Сохранить в материалы'}</Button>}{saved && <Button variant="secondary" onClick={onMaterials} disabled={saving || unsaved}>Открыть материалы</Button>}{!allowed && error && <Button variant="secondary" onClick={() => setRetry(value => value + 1)}>Повторить подключение</Button>}<Button variant="secondary" onClick={close} disabled={saving || unsaved}>Закрыть</Button></div>
   </Dialog>
 }
 
-function SnapshotCard({ snapshot, token }: { snapshot: BoardSnapshot; token: string }) {
+function SnapshotCard({ snapshot }: { snapshot: BoardSnapshot }) {
   const [url, setURL] = useState('')
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
     let objectURL = ''
-    boardFetch(snapshot.boardId, token, `/${snapshot.id}/image`).then(response => response.blob()).then(blob => {
+    boardFetch(snapshot.boardId, `/${snapshot.id}/image`).then(response => response.blob()).then(blob => {
       if (active) { objectURL = URL.createObjectURL(blob); setURL(objectURL) }
     }).catch(() => { if (active) setError('Не удалось открыть снимок доски.') })
     return () => { active = false; if (objectURL) URL.revokeObjectURL(objectURL) }
-  }, [snapshot.boardId, snapshot.id, token])
+  }, [snapshot.boardId, snapshot.id])
   const downloadJSON = async () => {
     try {
-      const blob = await (await boardFetch(snapshot.boardId, token, `/${snapshot.id}`)).blob()
+      const blob = await (await boardFetch(snapshot.boardId, `/${snapshot.id}`)).blob()
       const href = URL.createObjectURL(blob)
       const link = document.createElement('a'); link.href = href; link.download = `board-${snapshot.id}.json`; link.click()
       window.setTimeout(() => URL.revokeObjectURL(href), 1000)
@@ -83,8 +86,8 @@ function SnapshotCard({ snapshot, token }: { snapshot: BoardSnapshot; token: str
   return <article className="board-material"><h3>Доска · {new Date(snapshot.createdAt).toLocaleString('ru-RU')}</h3>{url ? <><a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Сохранённая доска занятия" /></a><div className="dialog-actions"><a className="button button--secondary" href={url} download={`board-${snapshot.id}.png`}>Скачать PNG</a><Button variant="text" onClick={downloadJSON}>Скачать исходник</Button></div></> : <p>Загружаем изображение…</p>}{error && <p className="form-error" role="alert">{error}</p>}</article>
 }
 
-export function BoardMaterials({ lessons, role, name }: { lessons: Lesson[]; role: Role; name: string }) {
-  const [items, setItems] = useState<{ lesson: Lesson; token: string; snapshots: BoardSnapshot[] }[]>([])
+export function BoardMaterials({ lessons }: { lessons: Lesson[]; role: Role; name: string }) {
+  const [items, setItems] = useState<{ lesson: Lesson; snapshots: BoardSnapshot[] }[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [retry, setRetry] = useState(0)
@@ -92,12 +95,51 @@ export function BoardMaterials({ lessons, role, name }: { lessons: Lesson[]; rol
     let active = true
     setLoading(true); setError('')
     Promise.all(lessons.map(async lesson => {
-      const token = await boardSession(lesson.id, role, name)
-      const snapshots: unknown = await (await boardFetch(lesson.id, token)).json()
+      const snapshots: unknown = await (await boardFetch(lesson.id)).json()
       if (!Array.isArray(snapshots) || !snapshots.every(item => isSnapshot(item) && item.boardId === lesson.id)) throw new Error('Некорректный список досок.')
-      return { lesson, token, snapshots: snapshots as BoardSnapshot[] }
-    })).then(result => { if (active) setItems(result) }).catch(() => { if (active) setError('Материалы доски недоступны. Проверьте, что pnpm board запущен.') }).finally(() => { if (active) setLoading(false) })
+      return { lesson, snapshots: snapshots as BoardSnapshot[] }
+    })).then(result => { if (active) setItems(result) }).catch(() => { if (active) setError('Материалы доски недоступны. Повторите позже.') }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [lessons, role, name, retry])
-  return <section className="board-materials"><h3>Доски занятий</h3>{loading ? <p role="status">Загружаем…</p> : error ? <><p className="form-error" role="alert">{error}</p><Button variant="text" onClick={() => setRetry(value => value + 1)}>Повторить</Button></> : items.some(item => item.snapshots.length) ? items.filter(item => item.snapshots.length).map(item => <section key={item.lesson.id}><p>Занятие {item.lesson.date} · {item.lesson.time}</p>{item.snapshots.map(snapshot => <SnapshotCard key={snapshot.id} snapshot={snapshot} token={item.token} />)}</section>) : <p className="muted">Сохранённых досок пока нет.</p>}</section>
+  }, [lessons, retry])
+  return <section className="board-materials"><h3>Доски занятий</h3>{loading ? <p role="status">Загружаем…</p> : error ? <><p className="form-error" role="alert">{error}</p><Button variant="text" onClick={() => setRetry(value => value + 1)}>Повторить</Button></> : items.some(item => item.snapshots.length) ? items.filter(item => item.snapshots.length).map(item => <section key={item.lesson.id}><p>Занятие {item.lesson.date} · {item.lesson.time}</p>{item.snapshots.map(snapshot => <SnapshotCard key={snapshot.id} snapshot={snapshot} />)}</section>) : <p className="muted">Сохранённых досок пока нет.</p>}</section>
+}
+
+export function RoomBoard({ id, planned }: { id: string; planned: boolean }) {
+  const [access, setAccess] = useState<Awaited<ReturnType<typeof boardAccess>>>()
+  const [panel, setPanel] = useState<'live' | 'history'>()
+  const [snapshots, setSnapshots] = useState<BoardSnapshot[]>()
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    let active = true
+    boardAccess(id).then(value => { if (active) setAccess(value) }).catch(() => { if (active) setAccess(undefined) })
+    return () => { active = false }
+  }, [id, planned])
+  useEffect(() => {
+    if (panel !== 'history') return
+    let active = true
+    setSnapshots(undefined)
+    setError(false)
+    boardFetch(id).then(r => r.json()).then(rows => {
+      if (!Array.isArray(rows) || !rows.every(row => isSnapshot(row) && row.boardId === id)) throw new Error()
+      if (active) setSnapshots(rows)
+    }).catch(() => { if (active) setError(true) })
+    return () => { active = false }
+  }, [id, panel])
+  if (!access?.enabled) return null
+  const live = planned && access.live
+  return <>
+    <div className="study-nav">
+      {live && <Button onClick={() => setPanel('live')}>Доска REP</Button>}
+      <Button variant="secondary" onClick={() => setPanel('history')}>Снимки доски</Button>
+    </div>
+    {live && panel === 'live' && <LessonBoard lesson={{ id }} role={access.role === 'teacher' ? 'tutor' : 'student'}
+      onClose={() => setPanel(undefined)} onMaterials={() => setPanel('history')} />}
+    {panel === 'history' && <Dialog title="Снимки доски" onClose={() => setPanel(undefined)}>
+      <div className="board-materials">
+        {error ? <p role="alert">Снимки временно недоступны.</p> : !snapshots ? <p>Загружаем…</p> :
+          snapshots.length ? snapshots.map(snapshot => <SnapshotCard key={snapshot.id} snapshot={snapshot} />) : <p>Снимков пока нет.</p>}
+      </div>
+      <Button onClick={() => setPanel(undefined)}>Вернуться к уроку</Button>
+    </Dialog>}
+  </>
 }

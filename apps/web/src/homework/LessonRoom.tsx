@@ -1,3 +1,4 @@
+import { RoomBoard } from '../Board'
 import { useEffect, useState } from 'react'
 import { Button, Dialog } from '../ui'
 import { LessonMaterials } from './LessonMaterials'
@@ -51,6 +52,7 @@ export function LessonRoom({ id }: { id: string }) {
           {lesson.boardUrl && <a className="lesson-open board-link" href={lesson.boardUrl} target="_blank" rel="noopener noreferrer">Открыть доску ↗</a>}
           {!lesson.meetingUrl && !lesson.boardUrl && <p className="muted">Ссылки на занятие пока не добавлены.</p>}
         </div>}
+        {lesson.status !== 'CANCELLED' && <RoomBoard key={id} id={id} planned={lesson.status === 'PLANNED'} />}
         {lesson.completedAt && <p className="muted">Завершено {local(lesson.completedAt)}</p>}
       </section>
       <section className="card">

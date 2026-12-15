@@ -9,10 +9,10 @@ function memoryStorage(initial: string | null = null) {
   return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } }
 }
 
-test('board links encode room and token; malformed snapshots are rejected', () => {
-  const url = new URL(boardURL('lesson/with spaces', 'signed+token&value'), 'http://localhost')
+test('board links encode room without credentials; malformed snapshots are rejected', () => {
+  const url = new URL(boardURL('lesson/with spaces'), 'http://localhost')
   assert.equal(url.searchParams.get('board'), 'lesson/with spaces')
-  assert.equal(url.searchParams.get('token'), 'signed+token&value')
+  assert.equal(url.searchParams.get('token'), null)
   const snapshot = { id: 'a'.repeat(32), boardId: 'lesson-anna', createdAt: '2026-11-11T12:00:00Z' }
   assert.equal(isSnapshot(snapshot), true)
   assert.equal(isSnapshot({ ...snapshot, id: '../secret' }), false)

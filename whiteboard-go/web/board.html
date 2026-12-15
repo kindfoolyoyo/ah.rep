@@ -321,13 +321,12 @@ import { renderElements, loadImage } from "../assets/render.mjs";
 
   var qs = new URLSearchParams(window.location.search);
   var BOARD_ID = qs.get('board') || '';
-  var TOKEN = qs.get('token') || '';
 
   function wsURL(){
     var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     var url = new URL('../ws', window.location.href);
     url.protocol = proto;
-    url.search = new URLSearchParams({ board:BOARD_ID, token:TOKEN }).toString();
+    url.search = new URLSearchParams({ board:BOARD_ID }).toString();
     return url.href;
   }
 
@@ -1007,7 +1006,7 @@ import { renderElements, loadImage } from "../assets/render.mjs";
   }
   async function boardRequest(path, options){
     var url = new URL('../api/boards/' + encodeURIComponent(BOARD_ID) + '/snapshots' + path, window.location.href);
-    var response = await fetch(url, { ...options, headers: { Authorization:'Bearer ' + TOKEN, ...(options && options.headers) } });
+    var response = await fetch(url, options);
     if (!response.ok) throw new Error('Не удалось сохранить доску (' + response.status + '). Попробуйте ещё раз.');
     return response;
   }
@@ -1050,8 +1049,8 @@ import { renderElements, loadImage } from "../assets/render.mjs";
   }
 
   function connect(){
-    if(!BOARD_ID || !TOKEN){
-      setStatus('Нет board/token в ссылке — доска не может подключиться', true);
+    if(!BOARD_ID){
+      setStatus('Нет номера занятия — доска не может подключиться', true);
       connLabel.textContent = 'Ошибка конфигурации';
       connDot.className = 'conn-dot bad';
       return;

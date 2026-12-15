@@ -142,7 +142,7 @@ test('a tutor shares a link and a student accepts it after email verification', 
     await student.getByText('Повтори правило из пункта 2', { exact: true }).waitFor()
     await student.getByText('Верно', { exact: true }).waitFor()
   })
-  await t.test('both schedules open one room, external tabs leave it planned and completion preserves history', async () => {
+  await t.test('both schedules open one room, external tabs leave it planned and completion preserves history', async t => {
     await click(tutor, 'Занятия')
     await click(tutor, 'Добавить занятие')
     const modal = tutor.getByRole('dialog')
@@ -180,6 +180,81 @@ test('a tutor shares a link and a student accepts it after email verification', 
     }
     await student.reload()
     await student.getByText('Запланировано', { exact: true }).waitFor()
+    if (process.env.WHITEBOARD_ENABLED === '1') {
+      await t.test('REP board sync, reconnect, third account and immutable snapshot', async () => {
+        await student.addInitScript(() => {
+          window.WebSocket = class extends WebSocket {
+            constructor(...args) {
+              super(...args)
+              if (this.url.includes('/whiteboard/ws')) window.boardSocket = this
+            }
+          }
+        })
+        const frame = page => page.frameLocator('iframe.lesson-board')
+        const peers = page => frame(page).locator('#avatars .avatar').nth(1).waitFor({ state: 'attached', timeout: 12000 })
+        const socket = page => page.waitForEvent('websocket', ws => ws.url().includes('/whiteboard/ws'))
+        const openBoard = async page => {
+          const [ws] = await Promise.all([socket(page), click(page, 'Доска REP')])
+          return ws
+        }
+        const tutorWS = await openBoard(tutor)
+        const studentWS = await openBoard(student)
+        await peers(tutor)
+        await peers(student)
+        const url = new URL(tutorWS.url())
+        assert.equal(url.searchParams.has('token'), false)
+        const id = url.searchParams.get('board')
+        const base = '/api/whiteboard/api/boards/' + id + '/snapshots'
+        const outsider = await browser.newPage()
+        await outsider.goto(process.env.WEB_ORIGIN + '/#/connections/tutor')
+        await signIn(outsider, 'Виктор')
+        await outsider.getByRole('button', { name: 'Создать ссылку' }).waitFor()
+        const status = (page, path, method = 'GET') => page.evaluate(async ([path, method]) => (await fetch(path, { method })).status, [path, method])
+        assert.equal(await status(outsider, base), 401)
+        assert.equal(await status(student, base, 'POST'), 403)
+        const denied = async page => page.evaluate(url => new Promise(resolve => {
+          const ws = new WebSocket(url)
+          ws.onopen = () => { resolve(false); ws.close() }
+          ws.onerror = () => resolve(true)
+        }), url.href)
+        assert.equal(await denied(outsider), true)
+        await outsider.close()
+        async function draw(page, remote) {
+          const event = remote.waitForEvent('framereceived', { predicate: f => JSON.parse(f.payload).msg === 'element', timeout: 8000 })
+          await frame(page).locator('#board').evaluate(canvas => {
+            const rect = canvas.getBoundingClientRect()
+            for (const [type, x] of [['pointerdown', 70], ['pointermove', 120], ['pointerup', 155]]) {
+              canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse', pointerId: 1, clientX: rect.left + x, clientY: rect.top + x }))
+            }
+          })
+          await event
+        }
+        await draw(tutor, studentWS)
+        const reconnect = socket(student)
+        await frame(student).locator('body').evaluate(() => window.boardSocket.close())
+        const restored = await reconnect
+        await peers(student)
+        await click(tutor, 'Сохранить в материалы')
+        await tutor.getByText('Копия доски сохранена', { exact: false }).waitFor()
+        const read = path => student.evaluate(async path => (await fetch(path)).json(), path)
+        const [snapshot] = await read(base)
+        assert.equal(snapshot.boardId, id)
+        const path = base + '/' + snapshot.id
+        const original = await read(path)
+        assert.equal(original.elements.length, 1)
+        await draw(student, tutorWS)
+        await draw(tutor, restored)
+        assert.deepEqual(await read(path), original)
+        await click(tutor, 'Открыть материалы')
+        await tutor.getByAltText('Сохранённая доска занятия').waitFor()
+        await click(tutor, 'Вернуться к уроку')
+        await student.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
+        await student.reload()
+        await click(student, 'Снимки доски')
+        await student.getByAltText('Сохранённая доска занятия').waitFor()
+        await click(student, 'Вернуться к уроку')
+      })
+    }
     await click(tutor, 'Завершить занятие')
     await click(tutor, 'Отметить проведённым')
     await tutor.getByText('Проведено', { exact: true }).waitFor()

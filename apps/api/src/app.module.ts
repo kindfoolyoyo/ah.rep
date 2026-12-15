@@ -1,3 +1,4 @@
+import { BoardController } from './board.controller'
 import { AiController } from './ai/ai.controller'
 import { AiWorker } from './ai/ai.worker'
 import { NotificationWorker } from './notifications/worker'
@@ -12,6 +13,6 @@ import { HomeworkModule } from './homework/homework.module'
 @Module({
   imports: [DatabaseModule, HomeworkModule],
   providers: [AiWorker, NotificationWorker],
-  controllers: [AiController, InboxController, HealthController, EmailController, InvitesController],
+  controllers: [BoardController, AiController, InboxController, HealthController, EmailController, InvitesController],
 })
 export class AppModule {}
