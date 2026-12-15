@@ -1,36 +1,3 @@
-// ВРЕМЕННО. Минимальные User и TutorStudent из модулей Auth и Tutoring (поля — по MVP-architecture.md §5),
-// чтобы модуль ДЗ собирался, пока этих модулей нет. Когда их модели появятся, перенесите сюда
-// обратные связи (relation-поля с пометкой «ДЗ») и удалите дубли.
-
-enum Role {
-  TUTOR
-  STUDENT
-}
-
-model User {
-  id              String    @id @default(uuid())
-  email           String    @unique
-  passwordHash    String
-  role            Role
-  displayName     String
-  timezone        String    @default("Europe/Moscow")
-  emailVerifiedAt DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  issuedInvites Invite[] @relation("Issuer")
-  acceptedInvites Invite[] @relation("Recipient")
-  sessions Session[]
-
-  asTutor   TutorStudent[] @relation("TutorLinks")
-  asStudent TutorStudent[] @relation("StudentLinks")
-
-  // ДЗ
-  files     File[]
-  materials Material[]
-  homeworks Homework[]
-}
-
 enum TutorStudentStatus {
   ACTIVE
   ARCHIVED

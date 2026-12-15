@@ -13,7 +13,7 @@ async function api<T>(path: string, body?: object): Promise<T> {
   const response = await fetch('/api/' + path, body ? {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-REP': '1' }, body: JSON.stringify(body),
   } : { cache: 'no-store' }).catch(() => { throw new Error('Нет связи с сервером. Проверьте подключение.') })
-  if (response.status === 401) throw new SignInRequired()
+  if (response.status === 401 && path !== 'auth/login') throw new SignInRequired()
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) throw new Error(data?.message || 'Сервис временно недоступен. Повторите позже.')
   return data
@@ -25,6 +25,8 @@ export default function Connections({ token, student }: { token: string; student
   const [name, setName] = useState('')
   const [role, setRole] = useState(token || student ? 'STUDENT' : 'TUTOR')
   const [sent, setSent] = useState(false)
+  const [byPassword, setByPassword] = useState(false)
+  const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [preview, setPreview] = useState<Preview>()
   const [issued, setIssued] = useState<{ id: string; url: string }>()
@@ -56,15 +58,21 @@ export default function Connections({ token, student }: { token: string; student
     <header><Logo onClick={() => { location.hash = '/' }} />
       {account && <Button variant="text" disabled={busy} onClick={() => run(async () => {
         await api('auth/logout', {}); setAccount(null); setPreview(undefined); setIssued(undefined)
-        setSent(false); setCode(''); setEmail(''); setName('')
+        setSent(false); setCode(''); setPassword(''); setByPassword(false); setEmail(''); setName('')
       })}>Выйти</Button>}
     </header>
     {account === undefined && !error && <p>Открываем кабинет…</p>}
     {account === null && <form className="card" onSubmit={event => {
       event.preventDefault()
       void run(async () => {
+        if (byPassword) {
+          await api('auth/login', { email, password })
+          setPassword(''); setByPassword(false); await refresh()
+          return
+        }
         if (!sent) { await api('auth/code', { email }); setSent(true); return }
-        await api('auth/verify', { email, code, name, role })
+        await api('auth/verify', { email, code, name, role, password: password || undefined })
+        setPassword('')
         setCode(''); setSent(false); await refresh()
       })
     }}>
@@ -72,14 +80,25 @@ export default function Connections({ token, student }: { token: string; student
       {sent ? <>
         <p>Введите код из письма на {email}. Код действует 10 минут.</p>
         <label className="field">Код из письма<input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{8}" required value={code} onChange={e => setCode(e.target.value)} /></label>
+        <label className="field">Новый пароль (необязательно)
+          <input type="password" autoComplete="new-password" minLength={12} maxLength={256} placeholder="От 12 символов" value={password} onChange={e => setPassword(e.target.value)} />
+        </label>
+        <p>Если задать пароль, все прежние сеансы завершатся. Оставьте поле пустым для входа по коду без смены пароля.</p>
         <Button type="submit" disabled={busy}>Подтвердить почту</Button>
-        <Button variant="text" disabled={busy} onClick={() => { setSent(false); setCode(''); setError('') }}>Изменить почту или запросить новый код</Button>
+        <Button variant="text" disabled={busy} onClick={() => { setSent(false); setCode(''); setPassword(''); setError('') }}>Изменить почту или запросить новый код</Button>
       </> : <>
         <p>{token ? 'Войдите как ученик. После входа вы сможете принять приглашение.' : 'Если вы здесь впервые, после подтверждения почты мы создадим кабинет.'}</p>
         <label className="field">Электронная почта<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-        <label className="field">Имя для нового аккаунта<input autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
-        {!token && <label className="field">Роль для нового аккаунта<select value={role} onChange={e => setRole(e.target.value)}><option value="TUTOR">Репетитор</option><option value="STUDENT">Ученик</option></select></label>}
-        <Button type="submit" disabled={busy}>Получить код</Button>
+        {byPassword ? <>
+          <label className="field">Пароль<input type="password" autoComplete="current-password" required maxLength={256} value={password} onChange={e => setPassword(e.target.value)} /></label>
+          <Button type="submit" disabled={busy}>Войти</Button>
+          <Button variant="text" disabled={busy} onClick={() => { setPassword(''); setByPassword(false); setError('') }}>Забыли пароль? Войти по коду</Button>
+        </> : <>
+          <label className="field">Имя для нового аккаунта<input autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
+          {!token && <label className="field">Роль для нового аккаунта<select value={role} onChange={e => setRole(e.target.value)}><option value="TUTOR">Репетитор</option><option value="STUDENT">Ученик</option></select></label>}
+          <Button type="submit" disabled={busy}>Получить код</Button>
+          <Button variant="text" disabled={busy} onClick={() => { setByPassword(true); setError('') }}>Войти по паролю</Button>
+        </>}
       </>}
     </form>}
     {account && <>
