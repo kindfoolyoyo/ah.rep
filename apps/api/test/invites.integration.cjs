@@ -473,7 +473,15 @@ test('invitations across independent sessions', async t => {
     assert.equal(bytes.status, 200)
     assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), png)
     if (process.env.RESTORE_FIXTURE) {
+      // Separate synthetic accounts for password sign-in on the isolated HTTPS restore.
+      const accounts = []
+      for (const [name, role] of [['Ирина', 'TUTOR'], ['Лена', 'STUDENT'], ['Антон', 'TUTOR']]) {
+        const password = randomUUID()
+        const { email } = await login(name, role, undefined, password)
+        accounts.push({ email, password })
+      }
       require('node:fs').writeFileSync(process.env.RESTORE_FIXTURE, JSON.stringify({
+        accounts,
         cookie: other.cookie, detail, download, lesson: lesson.id, hash: createHash('sha256').update(png).digest('hex'),
       }), { mode: 0o600, flag: 'wx' })
     }

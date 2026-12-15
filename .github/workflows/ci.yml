@@ -90,11 +90,23 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$WEB_ORIGIN" > /dev/null
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node --test apps/web/test/invites.browser.cjs
-      - name: Restore into isolated PostgreSQL and verify production build over HTTPS
+      - name: Restore and run two MVP cycles over HTTPS
+        id: acceptance
         env:
           FILES_DIR: ${{ runner.temp }}/rep-uploads
           RESTORE_FIXTURE: ${{ runner.temp }}/restore-fixture.json
         run: bash deploy/ci-restore.sh
+      - name: Record MVP acceptance version and outcome
+        if: always()
+        env:
+          ACCEPTANCE: ${{ steps.acceptance.outcome }}
+        run: |
+          {
+            echo "### REP · MVP #6"
+            echo "Версия \`$GITHUB_SHA\` · результат проверки HTTPS **$ACCEPTANCE**"
+            echo
+            echo "[Журнал проверки]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Check API against PostgreSQL
         working-directory: apps/api
         run: |
