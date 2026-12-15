@@ -115,7 +115,7 @@ export default function Connections({ token, student, schedule, homework }: { to
       </nav>}
       {!token && tab === 'Уведомления' && <Inbox open={setTab} />}
       {!token && tab === 'Занятия' && <Lessons tutor={tutor} people={account.people} notify={setNotice} />}
-      {!token && tab === 'Материалы' && tutor && <TutorMaterials notify={setNotice} />}
+      {!token && tab === 'Материалы' && tutor && <TutorMaterials ai notify={setNotice} />}
       {!token && tab === 'Домашние задания' && (tutor ? <TutorHomework notify={setNotice} /> : <StudentHomework notify={setNotice} />)}
       {token && <section className="card">
         <h1>Приглашение к занятиям</h1>
