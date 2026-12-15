@@ -1,5 +1,5 @@
 import { ApiError } from './types.ts'
-import type { HomeworkApi } from './types.ts'
+import type { HomeworkApi, LessonCard } from './types.ts'
 
 // API работает под тем же origin по /api (§6, §11); сессия — в HttpOnly cookie.
 const BASE = '/api'
@@ -21,6 +21,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const message = typeof data?.message === 'string' ? data.message : errors[0]?.message ?? 'Не получилось выполнить действие.'
     throw new ApiError(response.status, message, errors)
   }
+  if (data === null) throw new ApiError(502, 'Не удалось прочитать ответ сервера.')
   return data as T
 }
 
@@ -44,4 +45,10 @@ export const httpApi: HomeworkApi = {
     return request('/files', { method: 'POST', body: form })
   },
   downloadUrl: file => `${BASE}/files/${file.id}/download`,
+}
+
+export const lessonsApi = {
+  list: () => request<LessonCard[]>('/lessons'),
+  create: (input: { studentId: string; subject: string; startsAt: string }) =>
+    request<{ id: string }>('/lessons', { method: 'POST', body: json(input) }),
 }

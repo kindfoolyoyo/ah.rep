@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from './api'
+import { useHomeworkApi } from './api'
 import { ACCEPT, fileProblem, formatSize, statusLabels } from './logic'
 import { ApiError } from './types'
 import type { FieldError, HomeworkStatus, StoredFile } from './types'
@@ -27,6 +27,7 @@ export function StatusBadge({ status }: { status: HomeworkStatus }) {
 }
 
 export function FileLinks({ files }: { files: StoredFile[] }) {
+  const api = useHomeworkApi()
   if (files.length === 0) return null
   return <ul className="hw-files">{files.map(file => <li key={file.id}>
     <a href={api.downloadUrl(file)} download={file.name}><Icon name="download" />{file.name}</a><span className="muted">{formatSize(file.sizeBytes)}</span>
@@ -62,7 +63,7 @@ export function FilePicker({ files, onChange, label = 'Файлы', max = 10 }: 
 // A retry after a partial failure should not upload the same File twice.
 const uploaded = new WeakMap<File, string>()
 
-export async function uploadAll(files: File[]): Promise<string[]> {
+export async function uploadAll(files: File[], api: ReturnType<typeof useHomeworkApi>): Promise<string[]> {
   const ids: string[] = []
   for (const file of files) {
     const id = uploaded.get(file) ?? (await api.upload(file)).id

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '../ui'
-import { api } from './api'
+import { useHomeworkApi } from './api'
 import { formatDate, groupBySubject, requestId } from './logic'
 import { BackButton, FileLinks, FilePicker, Icon, LoadState, StatusBadge, errorText, uploadAll, useLoad, useUnsavedWarning } from './parts'
 import { AttemptView } from './TutorHomework'
@@ -9,11 +9,13 @@ import type { StudentHomeworkDetail } from './types'
 
 /** Раздел «ДЗ» ученика: предмет → репетитор → задания. */
 export function StudentHomework({ notify }: { notify: (text: string) => void }) {
+  const api = useHomeworkApi()
   const list = useLoad(() => api.studentHomework())
   const [openId, setOpenId] = useState<string | null>(null)
   if (openId) return <StudentHomeworkView id={openId} back={() => { setOpenId(null); list.reload() }} notify={notify} />
   return <section className="hw-page">
     <h1>Домашние задания</h1>
+    <p className="hw-lead">Часовой пояс: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
     {!list.data ? <LoadState error={list.error} reload={list.reload} />
       : list.data.length === 0 ? <div className="card hw-empty"><p>Заданий пока нет. Когда репетитор отправит ДЗ, оно появится здесь.</p></div>
       : groupBySubject(list.data).map(group => <div className="hw-subject" key={group.subject}>
@@ -21,7 +23,7 @@ export function StudentHomework({ notify }: { notify: (text: string) => void }) 
         {group.tutors.map(({ tutor, items }) => <div key={tutor.id} className="hw-tutor-group">
           <p className="hw-meta">Репетитор: {tutor.name}</p>
           <div className="hw-list">{items.map(item => <button className="card hw-row" key={item.id} onClick={() => setOpenId(item.id)}>
-            <div><h3>{item.title}</h3><p className="muted">{item.dueAt ? `Сдать до ${formatDate(item.dueAt)}` : `Выдано ${formatDate(item.assignedAt, false)}`}{item.attempts > 0 && ` · попыток: ${item.attempts}`}</p></div>
+            <div><h3>{item.title}</h3><p className="muted">{item.lesson && `Занятие ${formatDate(item.lesson.startsAt)} · `}{item.dueAt ? `Сдать до ${formatDate(item.dueAt)}` : `Выдано ${formatDate(item.assignedAt, false)}`}{item.attempts > 0 && ` · попыток: ${item.attempts}`}</p></div>
             <StatusBadge status={item.status} />
           </button>)}</div>
         </div>)}
@@ -30,11 +32,13 @@ export function StudentHomework({ notify }: { notify: (text: string) => void }) 
 }
 
 function StudentHomeworkView({ id, back, notify }: { id: string; back: () => void; notify: (text: string) => void }) {
+  const api = useHomeworkApi()
   const { data: hw, error, reload } = useLoad(() => api.studentHomeworkDetail(id), [id])
   return <section className="hw-page">
     <BackButton onClick={back} label="Все задания" />
     {!hw ? <LoadState error={error} reload={reload} /> : <>
       <div className="hw-heading"><h1>{hw.title}</h1><StatusBadge status={hw.status} /></div>
+      {hw.lesson && <p>Занятие {formatDate(hw.lesson.startsAt)}</p>}
       <p className="muted hw-lead">{hw.subject} · {hw.tutor.name}{hw.dueAt && ` · сдать до ${formatDate(hw.dueAt)}`}</p>
       {hw.instructions && <p className="hw-body card hw-block">{hw.instructions}</p>}
       {hw.materials.length > 0 && <div className="hw-block"><h2>Материалы</h2>{hw.materials.map(m => <div key={m.id} className="hw-material">
@@ -47,6 +51,7 @@ function StudentHomeworkView({ id, back, notify }: { id: string; back: () => voi
 }
 
 function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => void }) {
+  const api = useHomeworkApi()
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [clientRequestId, setClientRequestId] = useState(requestId)
@@ -59,7 +64,7 @@ function SubmitForm({ hw, onSent }: { hw: StudentHomeworkDetail; onSent: () => v
     if (!dirty) { setProblem('Напишите ответ или приложите файл.'); return }
     setBusy(true); setProblem('')
     try {
-      const fileIds = await uploadAll(files)
+      const fileIds = await uploadAll(files, api)
       // при обрыве связи повтор уйдёт с тем же clientRequestId и не создаст вторую попытку
       await api.submit(hw.id, { body, fileIds, clientRequestId })
       setBody(''); setFiles([]); setClientRequestId(requestId())

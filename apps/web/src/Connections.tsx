@@ -1,3 +1,6 @@
+import { Lessons } from './homework/Lessons'
+import { TutorHomework, TutorMaterials } from './homework/TutorHomework'
+import { StudentHomework } from './homework/StudentHomework'
 import { useEffect, useState } from 'react'
 import { Button, Logo } from './ui'
 import './connections.css'
@@ -20,6 +23,7 @@ async function api<T>(path: string, body?: object): Promise<T> {
 }
 
 export default function Connections({ token, student }: { token: string; student: boolean }) {
+  const [tab, setTab] = useState('Контакты')
   const [account, setAccount] = useState<Dashboard | null>()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
@@ -39,7 +43,7 @@ export default function Connections({ token, student }: { token: string; student
     try { await action() }
     catch (e) {
       if (e instanceof SignInRequired) {
-        setAccount(null); setPreview(undefined); setIssued(undefined); setSent(false); setCode('')
+        setTab('Контакты'); setAccount(null); setPreview(undefined); setIssued(undefined); setSent(false); setCode('')
       } else setError(e instanceof Error ? e.message : 'Повторите попытку.')
     } finally { setBusy(false) }
   }
@@ -54,10 +58,10 @@ export default function Connections({ token, student }: { token: string; student
   }, [token])
   const tutor = account?.me.role === 'TUTOR'
   const finish = () => window.location.replace('#/connections')
-  return <main className="connections">
+  return <main className={account && !token && tab !== 'Контакты' ? 'connections study' : 'connections'}>
     <header><Logo onClick={() => { location.hash = '/' }} />
       {account && <Button variant="text" disabled={busy} onClick={() => run(async () => {
-        await api('auth/logout', {}); setAccount(null); setPreview(undefined); setIssued(undefined)
+        await api('auth/logout', {}); setTab('Контакты'); setAccount(null); setPreview(undefined); setIssued(undefined)
         setSent(false); setCode(''); setPassword(''); setByPassword(false); setEmail(''); setName('')
       })}>Выйти</Button>}
     </header>
@@ -103,6 +107,14 @@ export default function Connections({ token, student }: { token: string; student
     </form>}
     {account && <>
       <p className="muted">{account.me.displayName} · {tutor ? 'Репетитор' : 'Ученик'}</p>
+      {!token && <nav aria-label="Разделы кабинета" className="study-nav">
+        {(tutor ? ['Контакты', 'Занятия', 'Материалы', 'Домашние задания'] : ['Контакты', 'Занятия', 'Домашние задания']).map(label =>
+          <Button key={label} aria-pressed={tab === label} variant={tab === label ? 'primary' : 'secondary'}
+            onClick={() => { setTab(label); setNotice(''); setError('') }}>{label}</Button>)}
+      </nav>}
+      {!token && tab === 'Занятия' && <Lessons tutor={tutor} people={account.people} notify={setNotice} />}
+      {!token && tab === 'Материалы' && tutor && <TutorMaterials notify={setNotice} />}
+      {!token && tab === 'Домашние задания' && (tutor ? <TutorHomework notify={setNotice} /> : <StudentHomework notify={setNotice} />)}
       {token && <section className="card">
         <h1>Приглашение к занятиям</h1>
         {tutor ? <p>Выйдите из кабинета репетитора и войдите как ученик по этой ссылке.</p> : preview && <>
@@ -113,7 +125,7 @@ export default function Connections({ token, student }: { token: string; student
         </>}
         <Button variant="text" disabled={busy} onClick={finish}>Вернуться в кабинет</Button>
       </section>}
-      {!token && tutor && <section className="card">
+      {!token && tab === 'Контакты' && tutor && <section className="card">
         <h1>Пригласить ученика</h1>
         <p>Одна ссылка для одного ученика. Она действует 7 дней. Скопируйте её до закрытия страницы.</p>
         <Button disabled={busy} onClick={() => run(async () => {
@@ -137,7 +149,7 @@ export default function Connections({ token, student }: { token: string; student
           })}>Отозвать</Button>
         </div>)}
       </section>}
-      {!token && <section className="card">
+      {!token && tab === 'Контакты' && <section className="card">
         <div className="connection-row"><h2>{tutor ? 'Мои ученики' : 'Мои репетиторы'}</h2><Button disabled={busy} variant="text" onClick={() => run(refresh)}>Обновить</Button></div>
         {account.people.length === 0 && <p className="muted">{tutor ? 'Здесь появятся ученики, принявшие приглашение.' : 'Откройте ссылку от репетитора, чтобы подключиться.'}</p>}
         {account.people.map(person => <div className="connection-row" key={person.id}><strong>{person.displayName}</strong></div>)}

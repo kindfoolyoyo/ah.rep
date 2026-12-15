@@ -58,6 +58,9 @@ model MaterialFile {
 
 /// Задание, которое репетитор рассылает одному или нескольким своим ученикам.
 model Homework {
+  lessonId        String?
+  lesson          Lesson?   @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
   id              String    @id @default(uuid())
   tutorId         String
   tutor           User      @relation(fields: [tutorId], references: [id])
@@ -73,6 +76,7 @@ model Homework {
   materials  HomeworkMaterial[]
   recipients HomeworkRecipient[]
 
+  @@index([lessonId])
   @@unique([tutorId, clientRequestId])
   @@index([tutorId, createdAt])
 }

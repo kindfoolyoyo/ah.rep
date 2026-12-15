@@ -7,7 +7,7 @@ import { Button, Dialog, Logo, Progress } from './ui'
 import { BoardMaterials, LessonBoard } from './Board'
 import { StudentHomework } from './homework/StudentHomework'
 import { TutorHomework, TutorMaterials } from './homework/TutorHomework'
-import { api as homeworkApi } from './homework/api'
+import { useHomeworkApi } from './homework/api'
 import { useLoad } from './homework/parts'
 
 const pages: Partial<Record<Route, string>> = { '/tutor/homework': 'Задания', '/tutor/materials': 'Материалы', '/student/homework': 'Задания', '/student/practice': 'Задания' }
@@ -17,12 +17,14 @@ function formatDate(date: string): string {
 }
 
 function TutorHomeworkSummary({ go }: { go: (route: Route) => void }) {
+  const homeworkApi = useHomeworkApi()
   const { data, error } = useLoad(() => homeworkApi.tutorHomework())
   const count = data?.reduce((sum, item) => sum + item.counts.submitted, 0)
   return <button className="summary-card card" onClick={() => go('/tutor/homework')}><h3>{count === undefined ? 'Домашние задания' : `ДЗ на проверке: ${count}`}</h3><p>{error || (data ? count ? 'Открыть ответы учеников' : 'Нет непроверенных работ' : 'Загружаем…')}</p></button>
 }
 
 function StudentHomeworkSummary({ go }: { go: (route: Route) => void }) {
+  const homeworkApi = useHomeworkApi()
   const { data, error } = useLoad(() => homeworkApi.studentHomework())
   const pending = data?.filter(item => item.status === 'assigned' || item.status === 'overdue').length
   return <div className="homework-card card"><h3>Домашние задания</h3><p>{error || (pending === undefined ? 'Загружаем…' : pending ? `Нужно выполнить: ${pending}` : 'Новых заданий нет')}</p><Button onClick={() => go('/student/homework')}>Открыть</Button></div>
@@ -94,6 +96,7 @@ export default function Workspace({ route, go, data, dispatch }: { route: Route;
     <header className="workspace-mobile-header"><Logo onClick={() => go('/')} /><button className="icon-button" aria-label="Открыть навигацию кабинета" aria-expanded={mobileNav} onClick={() => setMobileNav(value => !value)}>{mobileNav ? '×' : '☰'}</button></header>
     <aside className={`sidebar${mobileNav ? ' is-open' : ''}`}><Logo onClick={() => go('/')} /><nav aria-label="Кабинет">{navigation.map(item => <button className={selected === item ? 'is-active' : ''} aria-current={selected === item ? 'page' : undefined} key={item} onClick={() => navigate(item)}>{item}</button>)}</nav><div className="sidebar-bottom"><button onClick={() => open('Настройки')}>Настройки</button><button onClick={() => open('Профиль')}>Профиль</button></div></aside>
     <main className="workspace-content">
+      <p className="demo-label">Демоверсия · данные этого браузера <a href="#/connections">Войти в кабинет</a></p>
       {route === '/student/practice' ? <Exercise go={go} homework={homework} onChange={changeHomework} />
         : route === '/tutor/materials' ? <><TutorMaterials notify={setNotice} /><BoardMaterials lessons={lessons} role={role} name={profile.name} /></>
         : route === '/tutor/homework' ? <TutorHomework notify={setNotice} />
