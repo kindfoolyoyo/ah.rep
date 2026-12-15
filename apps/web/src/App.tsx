@@ -1,3 +1,4 @@
+import { LessonRoom } from './homework/LessonRoom'
 import { HomeworkContext } from './homework/api'
 import { persistentDemoApi } from './homework/storage'
 import Connections from './Connections'
@@ -19,6 +20,9 @@ export default function App() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
+  const lesson = /^#\/lessons\/([a-f0-9-]{36})$/i.exec(hash)
+  if (lesson) return <LessonRoom key={lesson[1]} id={lesson[1]} />
+  if (hash === '#/connections/lessons') return <Connections key={hash} token="" student={false} schedule />
   if (/^#\/connections(\/(student|tutor))?$/.test(hash) || hash.startsWith('#/invite/')) {
     return <Connections key={hash} token={hash.startsWith('#/invite/') ? hash.slice(9) : ''} student={hash === '#/connections/student'} />
   }

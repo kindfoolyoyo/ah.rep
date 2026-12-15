@@ -1,5 +1,5 @@
 import { LessonMaterials } from './LessonMaterials'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '../ui'
 import { lessonsApi } from './httpApi'
 import { localInputToIso } from './logic'
@@ -66,7 +66,7 @@ export function Lessons({ tutor, people, notify }: Props) {
         const value = String(form.get('startsAt'))
         const startsAt = localInputToIso(value)
         if (!startsAt || localTime(startsAt) !== value) { setProblem('Проверьте местное время.'); return }
-        const slot = { startsAt, durationMinutes: Number(form.get('duration')), meetingUrl: String(form.get('url')) }
+        const slot = { startsAt, durationMinutes: Number(form.get('duration')), meetingUrl: String(form.get('url')), boardUrl: String(form.get('board')) }
         if (editing) await lessonsApi.move(editing, slot)
         else await lessonsApi.create({ ...slot, studentId: String(form.get('student')), subject: String(form.get('subject')) })
       }
@@ -78,6 +78,7 @@ export function Lessons({ tutor, people, notify }: Props) {
 
   const upcoming = (row: LessonCard) => row.status === 'PLANNED' &&
     Date.parse(row.startsAt) + row.durationMinutes * 60000 > Date.now()
+  const upcomingCount = data?.filter(upcoming).length ?? 0
   const rows = data ? [...data.filter(upcoming), ...data.filter(row => !upcoming(row)).reverse()] : []
   return <section className="hw-page">
     <div className="hw-heading"><h1>Занятия</h1>
@@ -86,11 +87,14 @@ export function Lessons({ tutor, people, notify }: Props) {
     <p className="hw-meta">Ваш часовой пояс · {zone}</p>
     {error || !data ? <LoadState error={error} reload={reload} /> : !rows.length ?
       <p className="hw-lead">{tutor && !people.length ? 'Сначала пригласите ученика.' : 'Занятий пока нет.'}</p> :
-      <div className="hw-grid">{rows.map(lesson => <article key={lesson.id} className="card hw-card">
+      <div className="hw-grid">{rows.map((lesson, index) => <Fragment key={lesson.id}>
+        {index === upcomingCount && <h2 className="lesson-history">История занятий</h2>}
+        <article key={lesson.id} className="card hw-card">
         <h3>{lesson.subject} · {lesson.participant.displayName}</h3>
         <p>{date(lesson.startsAt)} · {lesson.durationMinutes} мин</p>
         {lesson.status === 'CANCELLED' ? <strong>Отменено</strong> : <>
-          {!upcoming(lesson) && <span className="hw-meta">Прошедшее занятие</span>}
+          {lesson.status === 'COMPLETED' ? <strong>Проведено</strong> :
+            <span className="hw-meta">{upcoming(lesson) ? 'Запланировано' : 'Ожидает подтверждения'}</span>}
           {lesson.meetingUrl && <a href={lesson.meetingUrl} target="_blank" rel="noopener noreferrer">Открыть звонок ↗</a>}
           {tutor && lesson.status === 'PLANNED' && <div className="connection-row">
             <Button variant="secondary" onClick={() => setEditor(lesson)}>Перенести</Button>
@@ -98,9 +102,10 @@ export function Lessons({ tutor, people, notify }: Props) {
           </div>}
           {tutor && <Button onClick={() => setSelected(lesson)}>Выдать ДЗ</Button>}
         </>}
+        <a className="lesson-open" href={'#/lessons/' + lesson.id}>Открыть занятие</a>
         <LessonMaterials lesson={lesson} tutor={tutor} refresh={reload} />
         {lesson.homeworks.map((hw, index) => <p key={index}>ДЗ · {hw.title}</p>)}
-      </article>)}</div>}
+      </article></Fragment>)}</div>}
     {editor && <Dialog title={editing ? 'Перенести занятие' : 'Новое занятие'} onClose={() => !busy && close()}>
       <form className="dialog-form" onSubmit={event => { event.preventDefault(); void save(new FormData(event.currentTarget)) }}>
         {editing ? <strong>{editing.subject} · {editing.participant.displayName}</strong> : <>
@@ -110,6 +115,7 @@ export function Lessons({ tutor, people, notify }: Props) {
         <label className="field">Дата и время · {zone}<input name="startsAt" type="datetime-local" required defaultValue={editing && localTime(editing.startsAt)} /></label>
         <label className="field">Длительность, мин<input name="duration" type="number" min={1} max={1440} required defaultValue={editing?.durationMinutes ?? 60} /></label>
         <label className="field">Ссылка на звонок<input type="url" name="url" placeholder="https://" maxLength={2048} defaultValue={editing?.meetingUrl ?? ''} /></label>
+        <label className="field">Ссылка на доску (необязательно)<input type="url" name="board" placeholder="https://" maxLength={2048} defaultValue={editing?.boardUrl ?? ''} /></label>
         {problem && <p role="alert">{problem}</p>}
         <Button type="submit" disabled={busy}>{editing ? 'Сохранить перенос' : 'Сохранить занятие'}</Button>
       </form>

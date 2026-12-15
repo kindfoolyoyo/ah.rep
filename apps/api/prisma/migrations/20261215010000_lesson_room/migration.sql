@@ -1,0 +1,1 @@
+ALTER TABLE "Lesson" ADD COLUMN "boardUrl" TEXT, ADD COLUMN "completedAt" TIMESTAMP(3);

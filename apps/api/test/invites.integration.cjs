@@ -161,9 +161,50 @@ test('invitations across independent sessions', async t => {
       assert.equal(response.status, 200)
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), png)
     })
+    await context.test('only participants see the room and only the owning tutor completes it', async () => {
+      const input = {
+        studentId: student.id, subject: 'Практика', startsAt: '2037-01-05T11:00:00.000Z',
+        meetingUrl: 'https://meet.google.com/abc-defg-hij', boardUrl: 'https://miro.com/app/board/demo',
+      }
+      for (const invalid of [
+        { meetingUrl: 'https://unlisted.invalid/meeting' }, { boardUrl: 'https://meet.google.com/demo' },
+        { boardUrl: 'http://miro.com/board' }, { meetingUrl: 'https://zoom.us.invalid/room' },
+      ]) await call(tutor.cookie, 'lessons', { ...input, ...invalid }, 400)
+      const created = (await call(tutor.cookie, 'lessons', input)).data
+      const path = 'lessons/' + created.id
+      const finish = path + '/complete'
+      const read = async actor => (await call(actor.cookie, path)).data
+      await call('', path, undefined, 401)
+      await call(other.cookie, path, undefined, 404)
+      await call(second.cookie, path, undefined, 404)
+      const view = await read(again)
+      assert.equal(view.student.id, student.id)
+      assert.equal(view.tutor.id, tutor.id)
+      assert.equal(view.meetingUrl, input.meetingUrl)
+      assert.equal(view.boardUrl, input.boardUrl)
+      assert.equal(view.canComplete, false)
+      assert.equal((await read(tutor)).canComplete, true)
+      const version = { version: view.version }
+      await call(again.cookie, finish, version, 403)
+      await call(second.cookie, finish, version, 404)
+      await call(tutor.cookie, path + '/reschedule', { ...input, ...version, boardUrl: 'https://invalid.test' }, 400)
+      await call(tutor.cookie, finish, { version: 5 }, 409)
+      assert.equal((await read(again)).status, 'PLANNED')
+      const results = await Promise.all([1, 2].map(() => call(tutor.cookie, finish, version, 0)))
+      assert.deepEqual(results.map(r => r.status).sort(), [201, 409])
+      for (const actor of [tutor, again]) {
+        const history = await read(actor)
+        assert.equal(history.status, 'COMPLETED')
+        assert.ok(history.completedAt)
+        assert.equal(history.meetingUrl, null)
+        assert.equal(history.boardUrl, null)
+        assert.equal(history.canComplete, false)
+        await call(tutor.cookie, path + '/cancel', { version: history.version }, 409)
+      }
+    })
     await context.test('both schedules reject concurrent overlaps and preserve cancellations', async () => {
       const at = hour => new Date(Date.UTC(2035, 2, 1, hour)).toISOString()
-      const slot = { subject: 'Алгебра', studentId: student.id, startsAt: at(10), durationMinutes: 60, meetingUrl: 'https://example.org/call' }
+      const slot = { subject: 'Алгебра', studentId: student.id, startsAt: at(10), durationMinutes: 60, meetingUrl: 'https://meet.google.com/call' }
       const list = async actor => (await call(actor.cookie, 'lessons')).data
       const book = (actor, patch = {}) => call(actor.cookie, 'lessons', { ...slot, ...patch }, 0)
       for (const bad of [{ durationMinutes: 0 }, { durationMinutes: 2.5 }, { meetingUrl: 'http://example.org' }]) {

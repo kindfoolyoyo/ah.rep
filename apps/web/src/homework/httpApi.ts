@@ -47,8 +47,12 @@ export const httpApi: HomeworkApi = {
   downloadUrl: file => `${BASE}/files/${file.id}/download`,
 }
 
-type Slot = { startsAt: string; durationMinutes: number; meetingUrl: string }
+type Slot = { startsAt: string; durationMinutes: number; meetingUrl: string; boardUrl: string }
 export const lessonsApi = {
+  detail: (id: string) => request<LessonCard>('/lessons/' + id),
+  complete: (lesson: LessonCard) => request('/lessons/' + lesson.id + '/complete', {
+    method: 'POST', body: json({ version: lesson.version }),
+  }),
   publish: (id: string, materialId: string) => request('/lessons/' + id + '/materials', { method: 'POST', body: json({ materialId }) }),
   read: (id: string, materialId: string) => request<Material>('/lessons/' + id + '/materials/' + materialId),
   list: () => request<LessonCard[]>('/lessons'),

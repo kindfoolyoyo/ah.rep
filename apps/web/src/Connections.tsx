@@ -22,8 +22,8 @@ async function api<T>(path: string, body?: object): Promise<T> {
   return data
 }
 
-export default function Connections({ token, student }: { token: string; student: boolean }) {
-  const [tab, setTab] = useState('Контакты')
+export default function Connections({ token, student, schedule }: { token: string; student: boolean; schedule?: boolean }) {
+  const [tab, setTab] = useState(schedule ? 'Занятия' : 'Контакты')
   const [account, setAccount] = useState<Dashboard | null>()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
