@@ -13,7 +13,17 @@ cleanup() {
   rm -rf -- "$work"
 }
 trap cleanup EXIT
-export PATH="/usr/lib/postgresql/16/bin:$PATH"
+# Use the same major version for both servers and all client utilities.
+pg_tool() {
+  docker run --rm --network host --user "$(id -u):$(id -g)" -v "$work:$work" \
+    -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE postgres:16-alpine "$@"
+}
+pg_dump() { pg_tool pg_dump "$@"; }
+pg_restore() { pg_tool pg_restore "$@"; }
+createdb() { pg_tool createdb "$@"; }
+pg_isready() { pg_tool pg_isready "$@"; }
+export work
+export -f pg_tool pg_dump pg_restore createdb
 export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=rep PGPASSWORD=rep_ci PGDATABASE=rep
 bash deploy/backup.sh "$work/backup"
 db=$(docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_USER=rep -e POSTGRES_PASSWORD=rep_ci postgres:16-alpine)
